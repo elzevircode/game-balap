@@ -7,6 +7,7 @@ const types = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.ogg': 'audio/ogg',
+  '.flac': 'audio/flac',
   '.woff2': 'font/woff2',
 }
 const files = {}

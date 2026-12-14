@@ -6,12 +6,20 @@ Game balap 3D karya Peter untuk browser, Windows x64 dan Android. Tampilan dan m
 
 ![Apex Rush](public/art/apex.webp)
 
+## Grafis dan suara 2.1
+
+Mode **Full HD** menjadi setelan awal untuk profil baru. Pada layar 16∶9, balapan dirender pada 1920 × 1080. Layar yang lebih lebar mempertahankan tinggi 1080. Ukuran maksimum tetap mengikuti kemampuan WebGL dan batas sisi 4096. Resolusi fisik layar serta FPS ditentukan perangkat. Pengguna lama bisa memilih **Pengaturan → Resolusi render → Full HD** lalu menyimpan. Gunakan Seimbang atau Hemat jika HP terlalu panas.
+
+Buka **Garasi → Tes suara mesin** untuk membandingkan 12 mobil. Buka **Pengaturan → Audio** untuk mengatur volume mesin dan knalpot, efek dan lawan, serta musik lobi. Mulailah dengan volume perangkat rendah. Audio diaktifkan setelah sentuhan pertama.
+
+[Cuplikan audio akselerasi](release/ApexRush-sound.mp3) diambil dari uji mesin suara di Chromium dengan masukan kecepatan yang disimulasikan. Cuplikan melewati enam gigi dengan suara mobil sekitar. Game memadukan rekaman simulator mesin terpisah untuk setiap 1.000 RPM, suara knalpot, turbo, perpindahan gigi, letupan deselerasi, angin dan kontak ban. Posisi lawan memengaruhi posisi stereo dan nada. Kamera kokpit meredam frekuensi tinggi.
+
 ## Pilih platform
 
 - Web publik memakai ekspor statis Next.js di GitHub Pages. Solo bisa dimainkan tanpa server multiplayer. Saat pertama kali membuka, tunggu unduhan aset selesai sebelum memutus internet. Jika versi lama masih muncul, muat ulang setelah pembaruan cache.
 - HTML portabel memuat aset di satu berkas. Simpan sebagai `ApexRush-Web.html`, lalu buka di Chrome atau Edge dengan WebGL 2 dan penyimpanan lokal aktif. Profil di alamat file bisa berubah bila file dipindah.
 - Windows 10/11 x64 memerlukan Edge atau Chrome. Jalankan `ApexRush.exe`. Peluncur Go memuat game dari dalam EXE di 127.0.0.1 port 38541. Data browser disimpan di LocalAppData/ApexRush/Profile. Tutup jendela untuk selesai. EXE belum ditandatangani dengan sertifikat penerbit Windows.
-- Android 8+ memakai APK lokal. Jika memasang pembaruan di atas v1.1, pertahankan data aplikasi.
+- Android 8+ memakai APK lokal. Jika memasang pembaruan di atas v1.1 atau v2.0, pertahankan data aplikasi.
 - Untuk mabar, satu host harus menjalankan server. GitHub Pages hanya menyajikan tampilan dan game. EXE, HTML portabel dan Pages memiliki alamat bawaan dari online.json saat dibangun. APK dapat mengambil perubahan alamat dari GitHub.
 
 ## Main
@@ -25,7 +33,7 @@ Game balap 3D karya Peter untuk browser, Windows x64 dan Android. Tampilan dan m
 
 ## Online dan hotspot
 
-- **Online** memerlukan satu server bersama. Web yang disajikan server Node memakai alamat halaman itu. APK 2.0 mengambil alamat HTTPS dari direktori resmi saat membuka **Multiplayer** atau mencari lawan. Jika belum ada alamat resmi, buka tautan web Render atau ngrok di HP, lalu ketuk **Buka di APK**. Periksa nama server sebelum bergabung. APK mengingat alamat online yang berhasil dipakai dan tidak menggantinya dengan alamat hotspot. Gunakan **Server lain atau LAN** hanya untuk mengganti tujuan secara manual. **Cari lawan acak** memasangkan dua pemain dari antrean di server yang sama.
+- **Online** memerlukan satu server bersama. Web yang disajikan server Node memakai alamat halaman itu. APK 2.1 mengambil alamat HTTPS dari direktori resmi saat membuka **Multiplayer** atau mencari lawan. Jika belum ada alamat resmi, buka tautan web Render atau ngrok di HP, lalu ketuk **Buka di APK**. Periksa nama server sebelum bergabung. APK mengingat alamat online yang berhasil dipakai dan tidak menggantinya dengan alamat hotspot. Gunakan **Server lain atau LAN** hanya untuk mengganti tujuan secara manual. **Cari lawan acak** memasangkan dua pemain dari antrean di server yang sama.
 - **Room** berisi 2–10 pemain. Host menentukan waktu, lalu lintas, dan performa setara atau sesuai mobil. Bagikan kode, tautan atau QR. Jika dua cat bodi sama, server memilih warna lain untuk pendatang. Semua pemain termasuk host menekan **Siap**. Host menekan **Mulai** lalu memilih voting atau acak. Voting menunggu seluruh suara. Bila seri, server mengundi di antara pilihan teratas.
 - **Hotspot Android** bisa dipakai tanpa VPS. Aktifkan hotspot secara manual, sambungkan HP lain, lalu pilih **Multiplayer → Host hotspot** di APK host. Teman memindai QR dari menu APK atau menempel tautan ke kolom kode, lalu menekan **Gabung**. Host Android hanya melayani WebSocket pada port 8787. Tautan ini dipakai di APK, tidak menyajikan situs web. Jika IP yang dipilih tidak tepat, isi alamat gateway hotspot dengan port 8787 dan gunakan kode. Pertahankan aplikasi host di layar. Jaringan yang mengisolasi klien atau melarang koneksi masuk dapat menghambat mode ini.
 - **LAN laptop** bisa dipakai tanpa internet setelah instalasi. Jalankan server di laptop yang terhubung ke Wi-Fi atau hotspot yang sama. Gunakan alamat LAN yang dicetak server pada **semua perangkat**, termasuk browser host agar QR dapat dibuka teman. Izinkan TCP pada port tersebut di jaringan pribadi. Pada HTTP biasa, pilih gambar QR atau gunakan kode bila kamera browser tidak tersedia.
@@ -45,13 +53,13 @@ Buka http://localhost:3000/ di komputer yang menjalankan server. Port mengikuti 
 
 ### Ngrok otomatis dengan domain tetap
 
-Gunakan APK 2.0 atau web. Satu proses Node.js menjalankan game dan agen resmi ngrok. Host harus tetap menyala selama sesi. Tidak perlu membuat API key atau menjalankan perintah tunnel di terminal terpisah.
+Gunakan APK 2.1 atau web. Satu proses Node.js menjalankan game dan agen resmi ngrok. Host harus tetap menyala selama sesi. Tidak perlu membuat API key atau menjalankan perintah tunnel di terminal terpisah.
 
 1. Masuk ke ngrok dan lihat [domain milik akun](https://dashboard.ngrok.com/domains). Gunakan domain pengembangan gratis yang diberikan ngrok. Jangan memilih domain acak.
 2. Di mesin host, masukkan [authtoken ngrok](https://dashboard.ngrok.com/get-started/your-authtoken) sebagai variabel privat `NGROK_AUTHTOKEN`. Domain `evasive-nuzzle-hunter.ngrok-free.dev` sudah ditetapkan di online.json. Biarkan `NGROK_DOMAIN` kosong. Jika panel tidak menyediakan variabel privat, salin `.env.example` ke `.env` di samping server.js dan isi hanya NGROK_AUTHTOKEN di sana. Batasi akses file tersebut. Jangan pernah mengunggah `.env` atau token ke GitHub, APK, tangkapan layar atau chat.
 3. Jalankan `node server.js` dari ZIP atau `npm run ngrok` dari repositori setelah `npm ci --include=dev`. Gunakan Node.js 22 atau 24. Jika memakai ZIP di Windows atau arsitektur lain selain Linux x64, jalankan `npm install --include=optional` di folder hasil ekstraksi agar paket ngrok sesuai OS. Pada Pterodactyl ikuti langkah di bawah.
 4. Setelah konsol menampilkan **Apex Rush online**, bagikan URL HTTPS itu kepada pemain. Pada web, ngrok gratis bisa menampilkan halaman konfirmasi kunjungan. Pemain Android dapat membuka tautan di browser, memilih **Buka di APK** dan membuat atau bergabung ke room. APK menyimpan alamat online setelah koneksi berhasil.
-5. APK 2.0 mendapatkan alamat dari online.json di GitHub saat pemain masuk ke Multiplayer. Tidak perlu memasukkan alamat server atau menginstal ulang. Pastikan file di ZIP dan di GitHub menunjuk domain yang sama.
+5. APK 2.1 mendapatkan alamat dari online.json di GitHub saat pemain masuk ke Multiplayer. Tidak perlu memasukkan alamat server atau menginstal ulang. Pastikan file di ZIP dan di GitHub menunjuk domain yang sama.
 
 Domain harus tetap terdaftar pada akun. Hentikan agen lain yang sudah menggunakan domain tersebut. Pengelola server lain dapat mengatur NGROK_DOMAIN untuk mengesampingkan nilai lokal tanpa mengubah direktori resmi. Server tidak akan meminta domain acak apabila alamat ditolak.
 
@@ -88,8 +96,9 @@ Gunakan Node.js 22 atau 24, npm serta Go 1.23+ untuk EXE. Dari Linux, jalankan `
 
 ## Aset dan batasan
 
-- Three.js menjalankan balapan di WebGL 2 dengan ACES Filmic, cat clearcoat, tekstur PBR aspal, lampu sorot, asap ban, perubahan FOV dan motion blur di tepi layar. Anti-aliasing bergantung pada GPU, hingga 4 sampel untuk efek blur. Profil Tinggi dibatasi sekitar 2,1 megapiksel, Ultra 8,3 megapiksel. Resolusi turun otomatis jika perangkat lambat. Tekstur aspal 4096, varian hemat 2048, normal 2048 dan roughness 1024 dapat dibuat ulang dengan `node scripts/textures.mjs`. Motion blur memerlukan skala render minimal 75%.
+- Three.js menjalankan balapan di WebGL 2 dengan ACES Filmic, cat clearcoat, tekstur PBR aspal, lampu sorot, asap ban, perubahan FOV dan motion blur di tepi layar. Anti-aliasing bergantung pada GPU, hingga 4 sampel untuk efek blur. Profil Ultra mendukung hingga 3840 × 2160. Penurunan resolusi adaptif hanya aktif di profil Seimbang dan Hemat. Tekstur aspal 4096, varian hemat 2048, normal 2048 dan roughness 1024 dapat dibuat ulang dengan `node scripts/textures.mjs`. Motion blur memerlukan skala render minimal 75%.
 - Mobil sport berbagi geometri Concept Car dari [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), hasil adaptasi model Unity Fan di Sketchfab. Varian dibedakan dengan proporsi, aksesori, cat dan performa. MPV serta kendaraan lalu lintas dibuat secara prosedural. Nama mobil hanya untuk referensi. Fisika arcade memakai rigid body Cannon-es di bidang jalan dan respons tabrakan khusus. Poster, ikon, pembalap, vegetasi dan panorama dibuat dengan bantuan AI.
 - Godot 4.7 digunakan dalam pengolahan aset. Untuk membuat ulang model simpan CarConcept.glb dari Khronos ke build/CarConcept.glb. Jalankan `godot --headless --path tools/godot --script export.gd -- "$PWD/build/CarConcept.glb" "$PWD/build/body.glb"`, kemudian `npx gltfpack -i build/body.glb -o public/models/velocity.glb -cc -kn -si 0.48`. Untuk model lawan gunakan nama velocity-low.glb dengan opsi `-si 0.105`. Tenda paddock memakai model Kenney beserta tekstur colormap yang ditanam dalam GLB.
-- Audio mesin, benturan dan ban selip berasal dari [Kenney Starter Kit Racing](https://github.com/KenneyNL/Starter-Kit-Racing/tree/2f2e5f2646dda89cb21d4e8539bab60c6e955dc8/audio) dengan lisensi CC0. Nada lobi, klakson, hitungan dan kemenangan menggunakan Web Audio. Audio dimulai setelah interaksi pertama.
+- Aset FLAC berisi suara mesin dan knalpot karya [CryHam](https://github.com/stuntrally/stuntrally3/blob/b12b88724042e96af0f01d9af09f33dec1333df2/data/sounds/_sounds.txt) dengan lisensi CC BY 4.0 serta suara turbo CC0. Sumber asli mono 44,1 kHz telah difilter, diratakan levelnya, di-loop dan dikonversi ke 48 kHz. Efek stereo tambahan disintesis pada 48 kHz. Untuk membuat ulang aset dan indeks sampel diperlukan Python 3, NumPy, SciPy, FFmpeg dan akses ke raw.githubusercontent.com. Jalankan `python3 scripts/master.py` dari root. Semua aset akhir sudah tersedia di repositori.
+- Audio mesin cadangan, benturan dan ban selip berasal dari [Kenney Starter Kit Racing](https://github.com/KenneyNL/Starter-Kit-Racing/tree/2f2e5f2646dda89cb21d4e8539bab60c6e955dc8/audio) dengan lisensi CC0. Nada lobi, klakson, hitungan dan kemenangan menggunakan Web Audio. Audio dimulai setelah interaksi pertama.
 - Rincian lisensi komponen pihak ketiga ada di [credits.txt](public/credits.txt) dan berkas lisensi font di folder public.

@@ -21,7 +21,7 @@ export function play(game, name, settings, send, exit, finish) {
     analogValue = 0,
     skidTime = 0,
     previous = '',
-    input = { gas: 0, steer: 0, brake: 0 }
+    input = { gas: 0, steer: 0, brake: 0, drift: 0 }
   let last = performance.now(),
     rendered = 0,
     acc = 0,
@@ -44,7 +44,7 @@ export function play(game, name, settings, send, exit, finish) {
     round('cam', 'Ubah kamera') +
     round(send ? 'close' : 'pause', 'Menu balap', 'pause') +
     '</div></div>' +
-    '<div class="count"></div><div id="driftHud"></div><div id="mini"><canvas width="210" height="280"></canvas></div><div class="gauge"><div class="speed"></div><div class="kicker gold">km/j</div></div><div class="help">W A S D &nbsp; Mengemudi　 Spasi &nbsp; Drift　 C &nbsp; Kamera　 H &nbsp; Klakson　 Esc &nbsp; Menu</div>' +
+    '<div class="count"></div><div id="driftHud"></div><div id="mini"><canvas width="210" height="280"></canvas></div><div class="gauge"><div class="revs"><i></i></div><div class="speedRow"><div class="speed"></div><strong id="gear"></strong></div><div class="units"><b>KM/J</b><span id="rpm"></span></div></div><div class="help">W A S D &nbsp; Mengemudi　 Spasi &nbsp; Drift　 C &nbsp; Kamera　 H &nbsp; Klakson　 Esc &nbsp; Menu</div>' +
     '<div class="touch" style="' +
     (settings.mirror ? 'right' : 'left') +
     ':var(--inset)">' +
@@ -70,7 +70,11 @@ export function play(game, name, settings, send, exit, finish) {
     pct = $('#pct'),
     count = $('.count'),
     net = $('#net'),
+    menuOverlay = $('.overlay'),
     driftHud = $('#driftHud'),
+    gear = $('#gear'),
+    rpm = $('#rpm'),
+    revs = $('.revs i'),
     map = $('#mini canvas').getContext('2d')
   function radar() {
     const i = game.opt.track,
@@ -119,7 +123,7 @@ export function play(game, name, settings, send, exit, finish) {
     overlay.hidden = !overlay.hidden
     paused = !send && !overlay.hidden
     clear()
-    if (!send) raceAudio(!paused)
+    if (!send) raceAudio(!paused, me.id)
   }
   $('#cam').onclick = change
   $('#horn').onclick = honk
@@ -179,6 +183,10 @@ export function play(game, name, settings, send, exit, finish) {
   function read() {
     const down = (control, ...keyboard) =>
       +[...held.values()].includes(control) || +keyboard.some((k) => keys.has(k))
+    if (!menuOverlay.hidden) {
+      input.gas = input.steer = input.drift = input.brake = 0
+      return
+    }
     input.gas = down('gas', 'KeyW', 'ArrowUp')
     input.brake = down('brake', 'KeyS', 'ArrowDown')
     input.drift = down('drift', 'Space', 'ShiftLeft', 'ShiftRight')
@@ -242,7 +250,27 @@ export function play(game, name, settings, send, exit, finish) {
       }
       if (now - rendered >= 1000 / settings.fps - 1) {
         rendered = now
-        graphics.draw(pov, now, input.brake)
+        let near = null
+        for (const other of game.list) {
+          if (other === me || other.left || other.finish || Math.abs(other.s - me.s) >= 45) continue
+          const x = other.x - me.x,
+            z = other.s - me.s,
+            distance = Math.hypot(x, z)
+          if (distance < 45 && (!near || distance < near.distance))
+            near = { x, distance, v: other.v, dv: Math.sign(z) * (other.v - me.v) }
+        }
+        const audio = rev(me.v, me.finish ? 0 : input.gas, {
+          equal: game.opt.equal,
+          slip: me.slip,
+          staged: game.t < 0,
+          cockpit: pov === 2,
+          near,
+          walls: tracks[game.opt.track][5] === 'city' || (me.s % 530 > 90 && me.s % 530 < 190),
+        })
+        gear.textContent = game.t < 0 ? 'N' : audio.gear
+        rpm.textContent = audio.rpm + ' RPM'
+        revs.style.transform = 'scaleX(' + audio.load + ')'
+        graphics.draw(pov, now, input.brake, audio)
         const n = game.t < 0 ? Math.ceil(-game.t) : game.t < 0.9 ? 'GAS!' : me.finish ? 'FINIS' : ''
         if (n !== oldCount) {
           oldCount = n
@@ -267,7 +295,6 @@ export function play(game, name, settings, send, exit, finish) {
         }
         radar()
         driftHud.textContent = Math.abs(me.slip) > 0.12 ? 'DRIFT  ' + Math.floor(me.driftMeters) + ' M' : ''
-        rev(me.v, input.gas)
         const ratio = clamp((me.s / game.length) * 100, 0, 100)
         bar.style.width = ratio + '%'
         pct.textContent = Math.floor(ratio) + '%'
@@ -280,7 +307,7 @@ export function play(game, name, settings, send, exit, finish) {
     }
     frame = requestAnimationFrame(loop)
   }
-  raceAudio(true)
+  raceAudio(true, me.id)
   loop(performance.now())
   return {
     sync,

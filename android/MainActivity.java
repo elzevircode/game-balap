@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
                     String mime=path.endsWith(".js")?"text/javascript":path.endsWith(".html")?"text/html":
                         path.endsWith(".css")?"text/css":path.endsWith(".woff2")?"font/woff2":
                         path.endsWith(".webp")?"image/webp":path.endsWith(".png")?"image/png":
-                        path.endsWith(".ogg")?"audio/ogg":"application/octet-stream";
+                        path.endsWith(".flac")?"audio/flac":path.endsWith(".ogg")?"audio/ogg":"application/octet-stream";
                     try{return new WebResourceResponse(mime,null,getAssets().open("www"+path));}
                     catch(IOException ignored){}
                 }

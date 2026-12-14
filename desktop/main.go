@@ -41,7 +41,7 @@ func main() {
 		fail("Tutup Apex Rush yang sudah berjalan atau kosongkan port 38541.")
 	}
 	defer listener.Close()
-	for ext, kind := range map[string]string{".js": "text/javascript", ".webp": "image/webp", ".woff2": "font/woff2", ".css": "text/css", ".glb": "model/gltf-binary", ".ogg": "audio/ogg"} {
+	for ext, kind := range map[string]string{".js": "text/javascript", ".webp": "image/webp", ".woff2": "font/woff2", ".css": "text/css", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".flac": "audio/flac"} {
 		mime.AddExtensionType(ext, kind)
 	}
 	static := http.FileServer(http.FS(root))

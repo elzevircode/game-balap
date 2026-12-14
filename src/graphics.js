@@ -1,3 +1,4 @@
+import { renderSize } from './quality.js'
 import { asset } from './assets.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -314,6 +315,11 @@ function model(file) {
   return models.get(file)
 }
 // Body, glass, trim, wheel hubs and tyres are separate batches in the Godot export.
+export function prepareVehicles() {
+  for (const file of ['velocity', 'velocity-low', 'paddock']) {
+    model(file).catch(() => models.delete(file))
+  }
+}
 function vehicle(p, env, high = true) {
   if (p.id === 5 || p.traffic) return makeCar(p, env, high)
   const root = new T.Group(),
@@ -471,6 +477,12 @@ function vehicle(p, env, high = true) {
       root.userData.wheels = wheels
       root.remove(fallback)
       dispose(fallback)
+      body.traverse((o) => {
+        if (o.isMesh && !o.material.transparent) {
+          o.castShadow = true
+          o.receiveShadow = true
+        }
+      })
       root.add(body)
     })
     .catch((err) => console.warn('GLB', err.message))
@@ -494,6 +506,7 @@ let renderer
 function setup(parent) {
   if (!renderer)
     renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
+  renderer.shadowMap.enabled = false
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.06
   parent.append(renderer.domElement)
@@ -512,26 +525,31 @@ function setup(parent) {
   function resize(scale = 1) {
     const w = parent.clientWidth,
       h = parent.clientHeight
+    if (!w || !h) return
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-    const ratio = scale > 1 ? Math.max(1.5, devicePixelRatio) : devicePixelRatio * scale
-    renderer.setPixelRatio(
-      Math.min(
-        ratio,
-        Math.sqrt((scale > 1 ? 8294400 : 2073600) / (w * h)),
-        renderer.capabilities.maxTextureSize / Math.max(w, h),
-      ),
+    const gl = renderer.getContext()
+    const maxSide = Math.min(
+      renderer.capabilities.maxTextureSize,
+      gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+      4096,
     )
-    renderer.setSize(w, h)
+    const [pw, ph] = renderSize(w, h, scale, devicePixelRatio, maxSide)
+    renderer.setSize(pw, ph, false)
+    renderer.domElement.style.width = '100%'
+    renderer.domElement.style.height = '100%'
   }
   resize()
   return {
     scene,
     camera,
     env,
+    sun,
     resize,
     close: () => {
       dispose(scene)
+      sun.shadow.dispose()
+      if (scene.environment !== env) scene.environment?.dispose()
       env.dispose()
       renderer.domElement.remove()
     },
@@ -657,12 +675,117 @@ function ribbon(g, m, index, left, right, lift, lift2 = lift, start = -80, end =
   geo.computeVertexNormals()
   mesh(g, geo, m)
 }
+// Short irregular verges break up the hard transition between the road and mountains.
+function verge(scene, i, start, end, side, seed) {
+  const light = [
+    0xc9a25a, 0x90c05c, 0, 0x92a880, 0xc69854, 0x76a946, 0, 0, 0xb5bd7e, 0x33765c, 0x99bc55, 0xb6c569,
+    0x886457, 0, 0x6e953d,
+  ][i]
+  if (!light) return
+  const tint = new T.Color(light)
+  const leaf = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true })
+  for (let origin = start; origin < end; origin += 128) {
+    const pos = [],
+      col = []
+    for (let n = 0; n < 210; n++) {
+      const key = n * 117 + origin + side
+      const s = origin + seed(key + 7) * 128
+      if (s > end) continue
+      const dx = (9.35 + seed(key) * 8) * side,
+        x = road(i, s) + dx,
+        y = height(i, s) - 0.18
+      const scale = 0.3 + 0.88 * seed(key - 3)
+      for (let j = 0; j < 12; j++) {
+        const k = key + j * 31
+        const px = x + seed(k) * 1.25,
+          pz = -s + seed(k + 5) * 1.4,
+          sz = scale * (0.2 + 0.52 * seed(k + 3))
+        const width = 0.025 + 0.065 * seed(k - 1)
+        const color = tint.clone().multiplyScalar(0.53 + 0.68 * seed(k + 1))
+        pos.push(
+          px - width,
+          y,
+          pz,
+          px + width,
+          y,
+          pz + 0.04,
+          px + sz * (seed(k + 8) - 0.55),
+          y + sz,
+          pz + 0.02,
+        )
+        col.push(
+          ...color.clone().multiplyScalar(0.23).toArray(),
+          ...color.clone().multiplyScalar(0.48).toArray(),
+          ...color.toArray(),
+        )
+      }
+    }
+    if (!pos.length) continue
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    geometry.setAttribute('color', new T.Float32BufferAttribute(col, 3))
+    mesh(scene, geometry, leaf)
+  }
+}
+function routeBanner(scene, i, side, light) {
+  const skin = tex(
+    surface(2048, 128, (c, w, h) => {
+      c.fillStyle = '#101821'
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = light
+      c.fillRect(0, 0, w, 8)
+      c.fillRect(0, h - 8, w, 8)
+      for (let j = 0; j < 2; j++) {
+        c.save()
+        c.translate(j * 1024, 0)
+        c.font = 'italic 900 81px sans-serif'
+        c.textAlign = 'center'
+        c.fillStyle = '#f7f8ff'
+        c.fillText('APEX', 324, 94)
+        c.fillStyle = light
+        c.fillText('RUSH', 564, 94)
+        for (const x of [62, 107, 152, 792, 837, 882]) {
+          c.beginPath()
+          c.moveTo(x, 28)
+          c.lineTo(x + 41, 64)
+          c.lineTo(x, 100)
+          c.lineTo(x + 20, 100)
+          c.lineTo(x + 62, 64)
+          c.lineTo(x + 20, 28)
+          c.fill()
+        }
+        c.restore()
+      }
+    }),
+  )
+  const mat = new T.MeshBasicMaterial({ map: skin, side: T.DoubleSide })
+  const points = [],
+    uv = [],
+    indices = []
+  for (let base = 32; base < tracks[i][2]; base += 210) {
+    for (let j = 0; j <= 16; j++) {
+      const s = base + j * 2,
+        x = road(i, s) + side * 8.415,
+        y = height(i, s),
+        k = points.length / 3
+      points.push(x, y + 0.22, -s, x, y + 1.01, -s)
+      const u = side === -1 ? j / 8 : -j / 8
+      uv.push(u, 0, u, 1)
+      if (j > 0) indices.push(k - 2, k - 1, k, k - 1, k + 1, k)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setIndex(indices)
+  mesh(scene, geo, mat)
+}
 function forest(scene, i, quality) {
   const [, , len, sky, tint, kind] = tracks[i],
     night = sky === 2
   const seed = (n) => Math.abs(Math.sin(n * 51.478 + i) * 147.78) % 1
   const field = materialMap('ground', true)
-  const m = phong(tint, { map: field, specular: 0x050505 }),
+  const m = phong(i === 0 ? 0x646836 : tint, { map: field, specular: 0x050505 }),
     stone = phong(0x838788),
     rail = phong(0xcad2d9),
     dark = phong(0x272e3a),
@@ -676,6 +799,7 @@ function forest(scene, i, quality) {
   const water = phong(sky === 2 ? 0x17304e : 0x377991)
   box(scene, water, 0, -23, -len / 2, 1700, 1, len + 1300)
   for (const d of [-1, 1]) {
+    routeBanner(scene, i, d, night ? '#34d6ff' : '#ffc020')
     ribbon(scene, stone, i, d * 8.45, d * 8.68, 0, 0.52)
     ribbon(scene, rail, i, d * 8.47, d * 8.47, 0.56, 0.73)
     ribbon(scene, night ? light : rail, i, d * 8.48, d * 8.48, 0.85, 0.92)
@@ -686,7 +810,10 @@ function forest(scene, i, quality) {
     ]) {
       const coast = (kind === 'palm' || kind === 'bridge') && d === 1
       if (coast) ribbon(scene, m, i, d * 8.5, d * 37, -0.14, -26, a, b)
-      else berms(scene, i, d, a, b, m)
+      else {
+        berms(scene, i, d, a, b, m)
+        if (quality >= 100) verge(scene, i, a, b, d, seed)
+      }
     }
   }
   function at(s, dx, dy = 0) {
@@ -870,7 +997,20 @@ function forest(scene, i, quality) {
           c.fillRect(0, 0, 256, 512)
           for (let x = 0; x < 256; x += 16)
             for (let y = 0; y < 512; y += 20) {
-              c.fillStyle = Math.random() < 0.4 ? (night ? '#ffffc8' : '#a2c3d1') : '#456079'
+              const light = seed(x * 27 + y)
+              c.fillStyle = night
+                ? light < 0.4
+                  ? '#142538'
+                  : light < 0.77
+                    ? '#3f5671'
+                    : light < 0.87
+                      ? '#ffb774'
+                      : light < 0.94
+                        ? '#b4f7ff'
+                        : '#f4daaf'
+                : light < 0.4
+                  ? '#a2c3d1'
+                  : '#456079'
               c.fillRect(x, y, 13, 15)
             }
         }),
@@ -884,9 +1024,13 @@ function forest(scene, i, quality) {
 }
 // Render in linear space. Edge-weighted, radial multi-tap blur leaves the HUD and centre sharp.
 function motion() {
+  const gl = renderer.getContext()
+  const hdr = renderer.extensions.has('EXT_color_buffer_float')
+  const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, hdr ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES)
+  const samples = Math.max(0, ...Array.from(supported || []).filter((n) => n <= 4))
   const target = new T.WebGLRenderTarget(1, 1, {
-    type: renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType,
-    samples: Math.min(4, renderer.capabilities.maxSamples),
+    type: hdr ? T.HalfFloatType : T.UnsignedByteType,
+    samples: renderer.domElement.width * renderer.domElement.height > 3500000 ? 0 : samples,
   })
   const post = new T.Scene(),
     lens = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -917,8 +1061,11 @@ function motion() {
       amount.value = clamp((v - 20) * 0.00062, 0, 0.065)
       target.setSize(renderer.domElement.width, renderer.domElement.height)
       renderer.setRenderTarget(target)
-      renderer.render(scene, camera)
-      renderer.setRenderTarget(null)
+      try {
+        renderer.render(scene, camera)
+      } finally {
+        renderer.setRenderTarget(null)
+      }
       renderer.render(post, lens)
     },
     close() {
@@ -968,14 +1115,127 @@ function driftSmoke(scene) {
       }
   }
 }
+// Reflected landscape and asphalt share the lighting palette of the route.
+function routeLight(image, night) {
+  const canvas = surface(1024, 512, (c, w, h) => {
+    c.drawImage(image, 0, 0, w, 280)
+    const g = c.createLinearGradient(0, 230, 0, 440)
+    g.addColorStop(0, '#1a213000')
+    g.addColorStop(0.22, night ? '#141528' : '#474038')
+    g.addColorStop(0.36, night ? '#2b3459' : '#88827c')
+    g.addColorStop(1, '#1a1d26')
+    c.fillStyle = g
+    c.fillRect(0, 230, w, h - 230)
+    c.fillStyle = night ? '#99dbff' : '#fffbeb'
+    for (let j = 0; j < 6; j++) c.fillRect(54 + j * 174, 169, 79, 4)
+  })
+  const t = tex(canvas)
+  t.mapping = T.EquirectangularReflectionMapping
+  return t
+}
+function trackShadows(scene, sun, quality) {
+  const enabled = quality >= 100
+  renderer.shadowMap.enabled = enabled
+  if (!enabled) return
+  renderer.shadowMap.type = T.PCFShadowMap
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00019
+  sun.shadow.normalBias = 0.029
+  sun.shadow.radius = 2
+  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 155 })
+  sun.shadow.camera.updateProjectionMatrix()
+  scene.add(sun.target)
+  scene.traverse((o) => {
+    if (!o.isMesh || o.material.transparent) return
+    o.receiveShadow = true
+    o.castShadow = o.isInstancedMesh || o.geometry.attributes.position.count < 3500
+  })
+}
+// Tail lights and overrun fire follow the exhaust cut in the audio mixer.
+function tailFx(car, p, night) {
+  const halo = tex(
+    surface(128, 128, (c) => {
+      const grad = c.createRadialGradient(64, 64, 0, 64, 64, 64)
+      grad.addColorStop(0, '#fff')
+      grad.addColorStop(0.19, '#ffffffa8')
+      grad.addColorStop(0.57, '#ffffff2c')
+      grad.addColorStop(1, '#ffffff00')
+      c.fillStyle = grad
+      c.fillRect(0, 0, 128, 128)
+    }),
+  )
+  const flare = (color) =>
+    new T.SpriteMaterial({
+      map: halo,
+      color,
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    })
+  const glow = flare(p.light),
+    flame = flare(0xff601a),
+    core = flare(0x97ceff)
+  const exhaust = new T.Group()
+  car.add(exhaust)
+  const jets = []
+  for (const d of [-1, 1]) {
+    const lamp = new T.Sprite(glow)
+    lamp.position.set(0.77 * d, 0.8, 2.186)
+    lamp.scale.set(1.15, 0.37, 1)
+    car.add(lamp)
+    for (let k = 0; k < 2; k++) {
+      const x = d * (0.695 + k * 0.148)
+      const jet = mesh(exhaust, new T.ConeGeometry(0.06, 0.55, 10), basic(0xffc369), x, 0.275, 2.48)
+      jet.rotation.x = Math.PI / 2
+      jets.push(jet)
+      for (const [mat, size, z] of [
+        [flame, 0.59, 2.45],
+        [core, 0.28, 2.26],
+      ]) {
+        const o = new T.Sprite(mat)
+        o.position.set(x, 0.275, z)
+        o.scale.setScalar(size)
+        exhaust.add(o)
+      }
+    }
+  }
+  return (brake, flash, clock) => {
+    glow.opacity = brake ? 0.92 : night ? 0.52 : 0.21
+    exhaust.visible = flash > 0.02
+    flame.opacity = flash
+    core.opacity = flash
+    for (let j = 0; j < jets.length; j++) {
+      const jet = jets[j],
+        length = flash * (1 + 0.27 * Math.sin(j * 4 + clock * 0.15))
+      jet.scale.y = length
+      jet.position.z = 2.2 + length * 0.275
+    }
+  }
+}
 export function world(parent, r, player, settings) {
-  const { scene, camera, env, resize, close } = setup(parent)
+  const { scene, camera, env, sun, resize, close } = setup(parent)
   camera.far = 470
   camera.updateProjectionMatrix()
   const i = r.opt.track,
     sky = tracks[i][3],
     night = sky === 2
-  const bg = new T.TextureLoader().load(asset('./art/env' + i + '.webp'))
+  const bg = new T.TextureLoader().load(asset('./art/env' + i + '.webp'), (t) => {
+    if (scene.userData.disposed) return
+    if (settings.res >= 100) scene.environment = routeLight(t.image, night)
+    const original = t.image
+    t.image = surface(original.width, original.height, (c, w, h) => {
+      c.drawImage(original, 0, 0)
+      const g = c.createLinearGradient(0, h * 0.24, 0, h * 0.68)
+      const tint = '#' + scene.fog.color.getHexString()
+      g.addColorStop(0, tint + '00')
+      g.addColorStop(0.52, tint + '40')
+      g.addColorStop(1, tint)
+      c.fillStyle = g
+      c.fillRect(0, 0, w, h)
+    })
+    t.needsUpdate = true
+  })
   bg.colorSpace = T.SRGBColorSpace
   bg.wrapS = T.MirroredRepeatWrapping
   bg.wrapT = T.MirroredRepeatWrapping
@@ -989,9 +1249,18 @@ export function world(parent, r, player, settings) {
       }
     scene.environmentIntensity = 0.77
   }
+  if (sky === 0) {
+    sun.color.set(0xffc277)
+    sun.intensity = 3.4
+  }
+  if (sky === 3) {
+    sun.color.set(0xe3f0ff)
+    sun.intensity = 2.85
+  }
   forest(scene, i, settings.res)
+  trackShadows(scene, sun, settings.res)
   const smoke = driftSmoke(scene)
-  const pass = settings.blur && settings.res >= 75 ? motion() : null
+
   const lamps = new T.Group()
   for (const d of [-1, 1]) {
     const beam = new T.SpotLight(0xe8f5ff, night ? 920 : 50, 58, 0.33, 0.6, 1.38)
@@ -1029,37 +1298,61 @@ export function world(parent, r, player, settings) {
       car.add(name)
       car.userData.tag = name
     }
+    if (settings.res >= 100)
+      car.traverse((o) => {
+        if (o.isMesh && !o.material.transparent) {
+          o.castShadow = true
+          o.receiveShadow = true
+        }
+      })
     vehicles.set(p, car)
     scene.add(car)
   }
+  const lights = player.id === 5 ? null : tailFx(vehicles.get(player), player, night)
   const dash = new T.Group(),
     carbon = phong(0x101116)
   box(dash, carbon, 0, -0.48, -0.68, 2.4, 0.5, 0.6)
   for (const d of [-1, 1]) bar(dash, carbon, [d * 0.9, -0.3, -1], [d * 0.7, 0.6, -0.45], 0.09, 0.12)
-  const cluster = tex(
-    surface(512, 200, (c) => {
-      c.fillStyle = '#070916'
-      c.fillRect(0, 0, 512, 200)
-      for (let x of [155, 357]) {
-        c.lineWidth = 5
-        c.strokeStyle = '#e4e8ed'
-        c.beginPath()
-        c.arc(x, 99, 84, 0.8 * PI, 2.2 * PI)
-        c.stroke()
-        for (let a = 0; a < 23; a++) {
-          c.save()
-          c.translate(x, 99)
-          c.rotate(PI * (0.8 + (a * 1.4) / 22))
-          c.fillStyle = a > 16 ? '#ff381a' : '#eee'
-          c.fillRect(69, 0, 10, 3)
-          c.restore()
-        }
-        c.fillStyle = '#ffad0c'
-        c.fillRect(x - 66, 96, 68, 6)
-      }
-    }),
+  const cluster = tex(surface(1024, 356, () => {}))
+  const dial = cluster.image.getContext('2d')
+  let lastDial = 0
+  function dashboard(clock, v, audio) {
+    if (lastDial && clock - lastDial < 50) return
+    lastDial = clock
+    const g = dial
+    g.fillStyle = '#070c14'
+    g.fillRect(0, 0, 1024, 356)
+    const load = audio.load || 0
+    for (let j = 0; j < 40; j++) {
+      g.fillStyle = load > j / 40 ? (j < 30 ? '#ffc130' : '#ff3d25') : '#253140'
+      g.fillRect(37 + j * 24, 31, 18, 50)
+    }
+    g.font = 'bold 36px sans-serif'
+    g.textAlign = 'center'
+    g.fillStyle = '#bdd3eb'
+    g.fillText('APEX   /   RUSH', 215, 172)
+    g.fillStyle = '#ffffff'
+    g.font = 'italic 900 162px sans-serif'
+    g.fillText(Math.round(v * 3.6), 519, 243)
+    g.fillStyle = '#ffbd1f'
+    g.font = 'italic 900 142px sans-serif'
+    g.fillText(audio.gear || 1, 850, 233)
+    g.font = 'bold 40px sans-serif'
+    g.fillStyle = '#cad6ec'
+    g.fillText((audio.rpm || 0) + ' RPM', 215, 242)
+    g.font = 'bold 28px sans-serif'
+    g.fillText('KM / J', 515, 289)
+    g.fillText('GIGI', 852, 288)
+    cluster.needsUpdate = true
+  }
+  mesh(
+    dash,
+    new T.PlaneGeometry(0.535, 0.186),
+    new T.MeshBasicMaterial({ map: cluster, toneMapped: false }),
+    0,
+    -0.155,
+    -0.81,
   )
-  mesh(dash, new T.PlaneGeometry(0.49, 0.19), new T.MeshBasicMaterial({ map: cluster }), 0, -0.19, -0.8)
   const wheel = mesh(dash, new T.TorusGeometry(0.205, 0.027, 8, 36), carbon, 0, -0.23, -0.52)
   const spokes = new T.Group()
   spokes.position.set(0, -0.23, -0.52)
@@ -1078,12 +1371,14 @@ export function world(parent, r, player, settings) {
     bg.repeat.set(Math.min(1, camera.aspect * 0.31), 0.98)
   }
   update()
+  const pass = settings.blur && settings.res >= 75 ? motion() : null
   window.addEventListener('resize', update)
-  function draw(pov, clock, braking) {
+  function draw(pov, clock, braking, audio = {}) {
+    lights?.(braking, audio.flash || 0, clock)
     vehicles.get(player).userData.brake.color.set(braking ? 0xffdfd9 : 0xb80012)
     if (lastDraw && clock - lastDraw > Math.max(65, 1500 / settings.fps)) slowFrames++
     else slowFrames = Math.max(0, slowFrames - 1)
-    if (slowFrames >= 8 && scale > 0.5) {
+    if (settings.res < 100 && slowFrames >= 8 && scale > 0.5) {
       scale = Math.max(0.5, scale - 0.2)
       update()
       slowFrames = 0
@@ -1111,6 +1406,15 @@ export function world(parent, r, player, settings) {
       )
     }
     const lead = vehicles.get(p)
+    if (sun.castShadow) {
+      const focus = pov === 4 ? s - 12 : s + 14
+      sun.target.position.set(road(i, focus), height(i, focus), -focus)
+      sun.position.copy(sun.target.position)
+      sun.position.x += sky === 0 ? -42 : 42
+      sun.position.y += sky === 0 ? 32 : 52
+      sun.position.z -= 41
+    }
+    if (settings.res >= 100) scene.environmentRotation.y = Math.atan(slope) * 0.6
     lamps.position.copy(lead.position)
     lamps.quaternion.copy(lead.quaternion)
     smoke(lead, p, clock)
@@ -1130,13 +1434,15 @@ export function world(parent, r, player, settings) {
       -s + back,
     )
     camera.lookAt(side + look * slope, height(i, s + look) + 0.52, -s - look)
+    if (pov !== 2 && pov !== 4) camera.rotateZ(-p.slip * 0.058)
     camera.fov = (pov === 2 ? 78 : 56) + p.v * 0.133 + Math.abs(p.slip) * 6 + (camera.aspect < 1 ? 18 : 0)
     camera.updateProjectionMatrix()
     dash.visible = pov === 2
+    if (dash.visible) dashboard(clock, p.v, audio)
     wheel.rotation.z = spokes.rotation.z = -p.vx * 0.13
     bg.offset.set(
       (1 - bg.repeat.x) * 0.5 + slope * 0.34,
-      -0.235 - ((height(i, s + look) - height(i, s)) / look) * 0.62,
+      -0.12 - ((height(i, s + look) - height(i, s)) / look) * 0.62,
     )
     if (pass && scale >= 0.75) pass.draw(scene, camera, p.v)
     else renderer.render(scene, camera)

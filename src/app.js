@@ -8,8 +8,8 @@ import QRCode from 'qrcode'
 import jsQR from 'jsqr'
 import { tracks, levels, cars, paints, ride, single, ranks } from './game.js'
 import { validName, createHub } from './rooms.js'
-import { startAudio, tone, toggle, quiet, horn, fanfare } from './audio.js'
-import { showroom } from './graphics.js'
+import { startAudio, tone, toggle, quiet, horn, fanfare, soundMix, audition } from './audio.js'
+import { showroom, prepareVehicles } from './graphics.js'
 import { play } from './play.js'
 import { $, icon, btn, round, eyebrow, select, check, notice, time } from './ui.js'
 
@@ -39,6 +39,9 @@ let opts = {
   bottom: 7,
   pov: 0,
   blur: true,
+  engineVol: 88,
+  effectsVol: 72,
+  musicVol: 60,
 }
 const defaults = { ...opts }
 const carKey = () => 'car.' + player,
@@ -137,7 +140,7 @@ function home(html) {
   render(
     '<div class="home"><section class="access">' +
       html +
-      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v2.0</span></div>' +
+      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v2.1</span></div>' +
       (android || standalone
         ? ''
         : '<div class="row downloads"><a href="https://raw.githubusercontent.com/elzevircode/game-balap/main/release/ApexRush.exe" download>' +
@@ -249,8 +252,10 @@ function auth(register = false) {
   }
 }
 function enter() {
+  prepareVehicles()
   car = get(carKey(), ride(slide))
   opts = { ...defaults, ...get(prefKey(), {}) }
+  soundMix(opts)
   if (pending || inviteServer) return multi()
   menu()
 }
@@ -281,6 +286,23 @@ function menu() {
   }
 }
 function settings() {
+  const channels = { engineVol: 'Mesin & knalpot', effectsVol: 'Efek & lawan', musicVol: 'Musik lobi' }
+  const levels = Object.entries(channels)
+    .map(
+      ([id, name]) =>
+        '<label class="field mixRow">' +
+        name +
+        '<output id="' +
+        id +
+        'Value">' +
+        opts[id] +
+        '%</output><input type="range" min="0" max="100" id="' +
+        id +
+        '" value="' +
+        opts[id] +
+        '"></label>',
+    )
+    .join('')
   const numbers = (arr, s) => arr.map((n) => [n, n + s])
   shell(
     'Pengaturan',
@@ -311,7 +333,7 @@ function settings() {
         [
           [50, 'Hemat • 50%'],
           [75, 'Seimbang • 75%'],
-          [100, 'Tinggi • hingga Full HD'],
+          [100, 'Full HD • 1080p tetap'],
           [150, 'Ultra • hingga 4K'],
         ],
         opts.res,
@@ -323,11 +345,21 @@ function settings() {
         opts.pov,
       ) +
       check('blur', 'Motion blur saat melaju', opts.blur) +
+      '<h3>Audio</h3>' +
+      levels +
+      btn('listen', 'Tes suara mesin', 'sound', 'secondary') +
       btn('save', 'Simpan') +
       '</div></div>',
   )
+  for (const key in channels)
+    $('#' + key).oninput = (e) => {
+      $('#' + key + 'Value').textContent = e.target.value + '%'
+      soundMix({ [key]: Number(e.target.value) })
+    }
+  cleanup = () => soundMix(opts)
+  $('#listen').onclick = (e) => audition(car.id, e.currentTarget)
   $('#save').onclick = () => {
-    for (const key in opts) {
+    for (const key in defaults) {
       const el = $('#' + key)
       opts[key] = el.type === 'checkbox' ? el.checked : key === 'control' ? el.value : +el.value
     }
@@ -355,7 +387,9 @@ function garage() {
         cars[spec.id][0] +
         '</h2><span class="gold">' +
         cars[spec.id][1] +
-        ' km/j</span></div><p>Geser mobil untuk memutar tampilan.</p></div><div class="card stack">' +
+        ' km/j</span></div><p>Geser mobil untuk memutar tampilan.</p>' +
+        btn('listen', 'Tes suara mesin', 'sound', 'secondary') +
+        '</div><div class="card stack">' +
         select(
           'model',
           'Koleksi mobil',
@@ -397,6 +431,7 @@ function garage() {
         '</div></div>',
     )
     displayCar(spec)
+    $('#listen').onclick = (e) => audition(spec.id, e.currentTarget)
     $('#model').onchange = (e) => {
       spec = ride(+e.target.value)
       refresh()

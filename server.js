@@ -25,6 +25,7 @@ const types = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.ogg': 'audio/ogg',
+  '.flac': 'audio/flac',
   '.glb': 'model/gltf-binary',
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
