@@ -1817,3 +1817,75 @@ body {
     font-size: 23px;
   }
 }
+
+.foot .downloads #installGame {
+  font: inherit;
+  font-weight: 700;
+  background: transparent;
+  color: var(--gold, #ffc52d);
+  padding: 4px 0;
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  border: 0;
+}
+.installInfo {
+  margin: auto;
+  color: white;
+  width: min(92vw, 455px);
+  background: #101721;
+  padding: 26px;
+}
+.installInfo::backdrop {
+  background: #060c16cc;
+}
+.installInfo p {
+  line-height: 1.55;
+}
+@media (max-width: 650px) {
+  .foot .downloads #installGame {
+    font-size: 12px;
+  }
+  .foot .downloads {
+    gap: 12px;
+  }
+  .foot .downloads a.exeLink {
+    display: none;
+  }
+}
+.racing #stage {
+  touch-action: none;
+  user-select: none;
+}
+#friends summary,
+#advanced summary {
+  cursor: pointer;
+  font-size: 1rem;
+  color: #e2e6eb;
+}
+#friends[open] summary,
+#advanced[open] summary {
+  margin-bottom: 18px;
+}
+#friendCode {
+  color: var(--gold);
+  letter-spacing: 0.1em;
+  user-select: text;
+}
+.friendRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto auto;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid #ffffff29;
+}
+.friendRow button {
+  color: #ccc;
+  background: none;
+  font-size: 13px;
+}
+#friends input,
+#advanced input {
+  min-width: 0;
+}
