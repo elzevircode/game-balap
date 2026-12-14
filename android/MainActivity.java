@@ -1,0 +1,173 @@
+package id.peter.apexrush;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.*;
+import java.net.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.java_websocket.WebSocket;
+import org.java_websocket.server.WebSocketServer;
+import org.java_websocket.handshake.ClientHandshake;
+import org.java_websocket.drafts.Draft_6455;
+import org.java_websocket.extensions.DefaultExtension;
+import org.json.JSONObject;
+
+public class MainActivity extends Activity {
+    private WebView page;
+    private ValueCallback<Uri[]> image;
+    private final LocalNetwork lan = new LocalNetwork();
+
+    private void fullscreen() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if(focus) fullscreen();
+    }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        fullscreen();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        page = new WebView(this);
+        setContentView(page);
+        WebSettings settings = page.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        page.addJavascriptInterface(lan, "ApexLAN");
+        page.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> result,FileChooserParams params){
+                if(image!=null) image.onReceiveValue(null);
+                image=result;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),55);
+                } catch(Exception e){ image.onReceiveValue(null);image=null; }
+                return true;
+            }
+        });
+        // Serve bundled files only. Never expose the LAN bridge to external pages.
+        page.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){return true;}
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req){
+                Uri uri=req.getUrl();
+                String path=uri.getPath();
+                if("apex.local".equals(uri.getHost()) && path!=null && !path.contains("..")){
+                    String mime=path.endsWith(".js")?"text/javascript":path.endsWith(".html")?"text/html":
+                        path.endsWith(".css")?"text/css":path.endsWith(".woff2")?"font/woff2":
+                        path.endsWith(".webp")?"image/webp":path.endsWith(".png")?"image/png":
+                        path.endsWith(".ogg")?"audio/ogg":"application/octet-stream";
+                    try{return new WebResourceResponse(mime,null,getAssets().open("www"+path));}
+                    catch(IOException ignored){}
+                }
+                return new WebResourceResponse("text/plain","UTF-8",404,"Not found",null,null);
+            }
+        });
+        page.loadUrl("http://apex.local/index.html");
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==56 && result==RESULT_OK && data!=null && data.getExtras()!=null){
+            android.graphics.Bitmap bmp=(android.graphics.Bitmap)data.getExtras().get("data");
+            if(bmp!=null){
+                ByteArrayOutputStream stream=new ByteArrayOutputStream();
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,stream);
+                String raw=android.util.Base64.encodeToString(stream.toByteArray(),android.util.Base64.NO_WRAP);
+                page.evaluateJavascript("window.qrPhoto?.('data:image/png;base64,"+raw+"')",null);
+            }
+        }
+        if(request==55 && image!=null){
+            image.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));
+            image=null;
+        }
+    }
+    @Override public void onBackPressed(){
+        page.evaluateJavascript("document.querySelector('.racing #pause,#back,#login')?.click()",null);
+    }
+    @Override protected void onDestroy(){
+        lan.stop();
+        page.destroy();
+        super.onDestroy();
+    }
+
+    private String lanAddress() throws SocketException {
+        String fallback="";
+        for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces())){
+            if(!n.isUp())continue;
+            for(InetAddress a:Collections.list(n.getInetAddresses())){
+                if(a instanceof Inet4Address && a.isSiteLocalAddress()){
+                    String ip=a.getHostAddress();
+                    if(n.getName().startsWith("ap")||n.getName().contains("softap")) return ip;
+                    if(ip.startsWith("192.168.")||fallback.isEmpty()) fallback=ip;
+                }
+            }
+        }
+        return fallback;
+    }
+    private final class LocalNetwork {
+        private volatile WebSocketServer server;
+        private final Map<Integer,WebSocket> clients=new ConcurrentHashMap<>();
+        private final AtomicInteger serial=new AtomicInteger();
+
+        void dispatch(final int id,final String payload){
+            runOnUiThread(()->{
+                if(server!=null && !isDestroyed())
+                    page.evaluateJavascript("window.lanEvent("+id+","+(payload==null?"null":JSONObject.quote(payload))+")",null);
+            });
+        }
+        @JavascriptInterface public void camera(){
+            runOnUiThread(()->{
+                try{startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),56);}
+                catch(Exception e){page.evaluateJavascript("document.getElementById('photo')?.click()",null);}
+            });
+        }
+        @JavascriptInterface public synchronized String start(){
+            stop();
+            try {
+                String ip=lanAddress();
+                if(ip.isEmpty())return "";
+                Draft_6455 draft=new Draft_6455(Collections.singletonList(new DefaultExtension()),Collections.singletonList(new org.java_websocket.protocols.Protocol("")),4096);
+                server=new WebSocketServer(new InetSocketAddress(8787),2,Collections.singletonList(draft)){
+                    @Override public void onOpen(WebSocket socket,ClientHandshake h){
+                        if(clients.size()>=10||!"/race".equals(h.getResourceDescriptor())){socket.close();return;}
+                        int id=serial.incrementAndGet();
+                        socket.setAttachment(id);
+                        clients.put(id,socket);
+                    }
+                    @Override public void onMessage(WebSocket socket,String data){
+                        Integer id=socket.getAttachment();
+                        if(id!=null&&data.length()<=2048)dispatch(id,data);
+                    }
+                    @Override public void onClose(WebSocket socket,int code,String reason,boolean remote){
+                        Integer id=socket.getAttachment();
+                        if(id!=null && clients.remove(id)!=null)dispatch(id,null);
+                    }
+                    @Override public void onError(WebSocket socket,Exception error){if(socket==null)dispatch(-1,"");}
+                    @Override public void onStart(){setConnectionLostTimeout(10);}
+                };
+                server.setReuseAddr(true);
+                server.start();
+                return ip;
+            } catch(Exception e){stop();return "";}
+        }
+        @JavascriptInterface public void send(int id,String data){
+            WebSocket socket=clients.get(id);
+            if(socket!=null&&socket.isOpen())socket.send(data);
+        }
+        @JavascriptInterface public synchronized void stop(){
+            WebSocketServer old=server;
+            server=null;
+            clients.clear();
+            if(old!=null)new Thread(()->{try{old.stop(300);}catch(InterruptedException e){Thread.currentThread().interrupt();}}).start();
+        }
+    }
+}
