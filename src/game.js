@@ -51,6 +51,26 @@ export const cars = [
   ['Mercedes AMG GT', 330, 12, 3],
   ['Aston Martin Valkyrie', 380, 12.5, 4],
   ['Toyota Supra', 295, 11, 1],
+  ['Chevrolet Corvette C8', 312, 12, 2],
+  ['Ford Mustang GT', 266, 10.4, 1],
+  ['Audi R8 V10', 330, 12.4, 0],
+  ['BMW M4 Competition', 290, 11.5, 1],
+  ['Dodge Challenger SRT', 326, 11.9, 1],
+  ['Lamborghini Urus', 305, 10.3, 5],
+  ['Honda NSX', 307, 12.1, 2],
+  ['Mazda RX-7 FD', 259, 9.7, 3],
+  ['Subaru BRZ', 226, 8.7, 1],
+  ['Ferrari F40', 324, 11.7, 4],
+  ['Jaguar E-Type', 241, 8.1, 3],
+  ['Ford GT', 347, 12.3, 0],
+  ['Lotus Evija', 350, 14.2, 4],
+  ['Suzuki Jimny', 155, 5.5, 5],
+  ['Range Rover Sport', 290, 10.1, 5],
+  ['Nissan Skyline GT-R R34', 285, 10.7, 1],
+  ['Shelby Cobra 427', 266, 10.3, 3],
+  ['Mazda MX-5 ND', 219, 8.6, 3],
+  ['BMW M3 E30', 248, 9.5, 1],
+  ['Mitsubishi Lancer Evo X', 252, 10.4, 1],
 ]
 export const paints = [
   '#ffb300',
@@ -65,6 +85,26 @@ export const paints = [
   '#ee449d',
   '#242932',
   '#95e728',
+  '#fb5411',
+  '#3b83a4',
+  '#b3b8c5',
+  '#cfec46',
+  '#913bdd',
+  '#edff9a',
+  '#ff5149',
+  '#f5cc1e',
+  '#2047e1',
+  '#e31a16',
+  '#236a52',
+  '#1762a9',
+  '#70eda7',
+  '#a2b281',
+  '#dcdfed',
+  '#3d82fc',
+  '#1c3d84',
+  '#af123b',
+  '#eee6cd',
+  '#ac343e',
 ]
 export const levels = ['Pemula', 'Santai', 'Amatir', 'Terampil', 'Profesional', 'Master', 'Elite', 'Legenda']
 export const tracks = [
@@ -84,10 +124,33 @@ export const tracks = [
   ['Lava Ridge', 'Islandia', 3300, 0, 0x3e3231, 'lava', 10, 1.6],
   ['Riviera GT', 'Monako', 2800, 1, 0xa9ada4, 'city', 7, 1.5],
   ['Black Forest', 'Jerman', 3000, 3, 0x314a35, 'pine', 8, 1.7],
+  ['Victoria Lights', 'Hong Kong', 3280, 2, 0x1f3745, 'city', 5, 1.05],
+  ['Bow Valley', 'Banff', 4200, 1, 0x597746, 'pine', 13, 1.53],
+  ['Ningaloo Coast', 'Australia', 2360, 1, 0xd3bb85, 'palm', 4, 0.84],
+  ['Han River', 'Seoul', 3080, 2, 0x1f2635, 'city', 5, 1.35],
+  ['Sandstone Arch', 'Utah', 3860, 0, 0xb25c34, 'rock', 11, 1.2],
+  ['Lembah Kabut', 'Sumatra', 3400, 3, 0x284936, 'jungle', 15, 1.68],
+  ['Tower Bridge', 'London', 2740, 0, 0x64686f, 'bridge', 5, 0.85],
+  ['Kasbah', 'Marrakech', 2960, 0, 0xb57944, 'rock', 7, 1.38],
+  ['Aurora Run', 'Lapland', 4100, 2, 0xa9b8ce, 'pine', 8, 1.12],
+  ['Highland Mist', 'Skotlandia', 4400, 3, 0x617047, 'tree', 14, 1.54],
+  ['Marina Lights', 'Singapura', 2520, 2, 0x2f3949, 'city', 3, 1.26],
+  ['Sugarloaf Coast', 'Rio de Janeiro', 3680, 0, 0x798243, 'palm', 9, 1.27],
+  ['Patagonia', 'Chile', 4500, 3, 0x605f42, 'pine', 16, 1.47],
+  ['Pudong Sprint', 'Shanghai', 2040, 0, 0x474d58, 'city', 4, 0.91],
+  ['Balloon Valley', 'Kapadokia', 3820, 0, 0xba815c, 'rock', 13, 1.21],
+  ['Sudirman Twilight', 'Jakarta', 3180, 0, 0x49535d, 'city', 4, 1.38],
+  ['Milford Sound', 'Selandia Baru', 4380, 1, 0x335c37, 'jungle', 14, 1.56],
+  ['Dune Runner', 'Sahara', 4080, 0, 0xe0ab5a, 'rock', 10, 0.8],
+  ['Port Vell', 'Barcelona', 2240, 1, 0xd7c88e, 'palm', 3, 1.04],
+  ['Arctic Descent', 'Lofoten', 3920, 3, 0xe7efff, 'pine', 17, 1.4],
+  ['Petronas Nights', 'Kuala Lumpur', 3540, 2, 0x31304c, 'city', 4, 1.42],
 ]
 export const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
 export function road(i, s) {
-  const f = [1, 0.81, 1.12, 0.94, 0.86, 1.18, 0.7, 0.85, 1.21, 1, 0.97, 1.1, 0.94, 1.13, 1.04][i]
+  const f =
+    [1, 0.81, 1.12, 0.94, 0.86, 1.18, 0.7, 0.85, 1.21, 1, 0.97, 1.1, 0.94, 1.13, 1.04][i] ??
+    0.79 + ((i * 13) % 42) / 100
   return (
     tracks[i][7] *
     (Math.sin((s / 139) * f) * 31 +
@@ -110,7 +173,7 @@ export function ride(id = 0) {
     trim: '#16181d',
     glass: '#142334',
     light: '#fc1733',
-    wing: id !== 5,
+    wing: [0, 3, 6, 7, 10, 12, 18, 19, 21, 23, 27, 30, 31].includes(id),
     stripe: false,
   }
 }
@@ -122,6 +185,9 @@ export function initRace(opt, people) {
     v: 0,
     vx: 0,
     slip: 0,
+    spin: 0,
+    spinHold: 0,
+    spinCooldown: 0,
     driftMeters: 0,
     top: 0,
     hit: 0,
@@ -147,7 +213,10 @@ export function single(opt, me) {
   return initRace(opt, [
     me,
     ...['Niko', 'Sierra', 'Arka', 'Lucas', 'Enzo', 'Kira', 'Ryo'].map((name, i) => {
-      let id = (i + opt.track + 1) % cars.length
+      const pool = cars.flatMap((car, id) =>
+        car[1] >= [0, 0, 185, 220, 255, 285, 315, 330][opt.level] && id !== me.id ? [id] : [],
+      )
+      let id = pool[(i + opt.track + 1) % pool.length]
       let paint = paints.find((c) => !used.has(c))
       used.add(paint)
       return {
@@ -159,6 +228,48 @@ export function single(opt, me) {
     }),
   ])
 }
+// Score racing lines at the driver's reaction interval. Penalise a lane
+// blocked now or at the predicted point of overtaking, including cross traffic.
+function plan(p, list, opt, time) {
+  if (time < (p.rethink || 0)) return
+  const skill = opt.level / 7
+  p.rethink = time + 0.325 - 0.242 * skill + p.ai * 0.004
+  const ahead = 10 + p.v * (0.32 + skill * 0.44)
+  const bend = curve(opt.track, p.s + ahead),
+    next = curve(opt.track, p.s + ahead * 1.7)
+  const apex = clamp(bend * 710, -4.9, 4.9)
+  const line = apex * skill + (1 - skill) * Math.sin(p.s / 167 + p.ai * 9) * 5
+  const nearby = list.filter(
+    (q) => q !== p && !q.left && !q.finish && q.s - p.s >= -10 && q.s - p.s < 20 + p.v * 1.3,
+  )
+  let best = Infinity
+  for (const lane of [-6, -3, 0, 3, 6]) {
+    let cost = Math.abs(lane - line) * 0.65 + Math.abs(lane - p.x) * 0.39 + (lane === p.lane ? -0.87 : 0)
+    for (const q of nearby) {
+      const gap = q.s - p.s,
+        rate = p.v - q.v
+      const eta = clamp(gap / Math.max(3, rate), 0, 1.15)
+      if (gap > 12 + Math.max(0, rate) * (skill + 0.38)) continue
+      if (gap < -5 && rate > 0) continue
+      const clearance = Math.abs(lane - q.x - clamp(q.vx || 0, -4, 4) * eta * 0.48)
+      if (clearance < 2.6) cost += (3 - clearance) * (3 + 13 * skill)
+      if (gap < 6 && gap > -6 && (lane - q.x) * (p.x - q.x) < 0) cost += 25
+    }
+    if (cost < best) {
+      best = cost
+      p.lane = lane
+    }
+  }
+  const turn = Math.max(Math.abs(bend), 0.72 * Math.abs(next))
+  const pace = 40 + opt.level * 9.15 - p.ai * (1.07 - 0.59 * skill)
+  p.target = Math.min(pace, Math.sqrt((13 + skill * 18) / Math.max(0.0001, turn)))
+  for (const q of nearby) {
+    const gap = q.s - p.s
+    if (gap > 0 && gap < 6 + Math.max(0, p.v - q.v) * 0.41 && Math.abs(q.x - p.x) < 2.05 && p.v > q.v) {
+      p.target = Math.min(p.target, q.v)
+    }
+  }
+}
 export function drive(p, input, opt, dt) {
   const car = cars[p.id],
     vmax = (opt.equal ? 350 : car[1]) / 3.6
@@ -169,12 +280,14 @@ export function drive(p, input, opt, dt) {
     gas = input.gas,
     brake = input.brake
   if (p.ai) {
-    const target =
-      Math.min(96, 38 + opt.level * 8.3 - p.ai * 1.1) * (1 - 0.15 * Math.abs(Math.sin(p.s / 150 + p.ai)))
-    gas = p.v < target ? 0.61 + opt.level * 0.059 : 0
-    brake = p.v > target + 2 ? 0.45 : 0
-    const lane = Math.sin(p.s / 180 + p.ai * 9) * 5
-    steer = clamp((lane - p.x) * 0.6 + k * p.v * p.v * 0.055, -1, 1)
+    const skill = opt.level / 7,
+      target = p.target ?? 45
+    gas = p.v < target ? 0.645 + 0.355 * skill : 0
+    brake = p.v > target + 2 ? Math.min(1, (p.v - target) * 0.077) : 0
+    const force = 6 + Math.min(6, p.v * 0.09)
+    const anticipation = curve(opt.track, p.s + skill * p.v * 0.118)
+    const aim = ((p.lane ?? p.x) - p.x) * (1.48 + skill * 1.14) - p.vx * 0.19
+    steer = clamp((aim + anticipation * p.v * p.v * (0.28 + skill * 0.08)) / force, -1, 1)
   }
   p.v = clamp(
     p.v +
@@ -185,10 +298,26 @@ export function drive(p, input, opt, dt) {
   )
   const grip = Math.min(1, p.v * 0.21)
   const sliding = input.drift && p.v > 11 && !p.ai
+  // A sustained power slide winds up a full spin. Momentum carries the car
+  // down the road but the tyres scrub speed and the driver loses lateral grip.
+  p.spinCooldown = Math.max(0, p.spinCooldown - dt)
+  const winding = sliding && gas && Math.abs(steer) > 0.76 && !p.spinCooldown && Math.abs(p.x) < 6.7
+  p.spinHold = winding ? p.spinHold + dt : 0
+  if (p.spinHold > 0.46) {
+    p.spinDir = Math.sign(steer)
+    p.spinCooldown = 2.6
+    p.spinHold = 0
+  }
+  const progress = clamp((2.6 - p.spinCooldown) / 1.12, 0, 1)
+  const spinning = p.spinCooldown > 1.48
+  p.spin = spinning ? p.spinDir * 2 * Math.PI * progress * progress * (3 - 2 * progress) : 0
+  if (spinning) p.v *= Math.exp(-dt * (0.26 + 0.37 * Math.abs(Math.sin(p.spin))))
   const yaw = sliding ? steer * clamp(p.v / 45, 0.34, 1) * 0.62 : 0
   p.slip += (yaw - p.slip) * (1 - Math.exp(-dt * (sliding ? 6 : 4.4)))
   if (Math.abs(p.slip) > 0.12) p.driftMeters += p.v * dt
-  const lateral = steer * (6 + Math.min(6, p.v * 0.09)) * grip - k * p.v * p.v * 0.36
+  const lateral = spinning
+    ? -p.x * 1.25 + Math.sin(p.spin) * 3
+    : steer * (6 + Math.min(6, p.v * 0.09)) * grip - k * p.v * p.v * 0.36
   const body = bodyFor(p)
   // Rear tyres lose lateral grip under handbrake, retaining momentum during countersteer.
   body.applyForce(
@@ -224,6 +353,7 @@ export function tick(r, controls, dt) {
       p.s += p.v * dt
       continue
     }
+    if (p.ai) plan(p, r.list, r.opt, r.t)
     drive(p, controls[p.name] || { gas: 0, steer: 0, brake: 0 }, r.opt, dt)
     if (p.s >= r.length) {
       p.finish = r.t - (p.s - r.length) / p.v

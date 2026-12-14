@@ -500,3 +500,11 @@ Changes for Apex Rush include filtering, level matching, crossfades, resampling
 to 48 kHz, lossless FLAC encoding, dynamic RPM blending and spatial mixing.
 Cabin wind, road contact, shift clunks, turbo release and pops are original
 synthesized stereo effects. The engine recordings are simulations.
+
+APEX RUSH 3.0
+Additional stereo engine designs derived from the above CC BY 4.0 Engine
+Simulator sources by CryHam. Firing-pulse synthesis, resonance, stereo
+reflections and loop mastering by Apex Rush, see scripts/extra-audio.py.
+The additional panoramas are AI-generated scenery. New vehicle meshes and
+cockpits are original procedural interpretations. Model names identify
+inspiration only. No official models, manufacturer affiliation or endorsement.

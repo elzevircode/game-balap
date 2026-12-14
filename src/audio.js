@@ -1,3 +1,4 @@
+import stereo from './stereo.json' with { type: 'json' }
 import { asset } from './assets.js'
 import { clamp } from './game.js'
 import { powertrain, voices, weights } from './powertrain.js'
@@ -37,7 +38,7 @@ export function soundMix(settings) {
 function load(name) {
   if (buffers.has(name)) return Promise.resolve(buffers.get(name))
   if (fetching.has(name)) return fetching.get(name)
-  const ext = legacy.includes(name) ? 'ogg' : 'flac'
+  const ext = legacy.includes(name) || (!window.ApexLAN && stereo.includes(name)) ? 'ogg' : 'flac'
   const job = fetch(asset('./audio/' + name + '.' + ext))
     .then((r) => {
       if (!r.ok) throw Error('HTTP ' + r.status)
@@ -267,7 +268,7 @@ export function rev(
     sample('clunk', 0.48, up ? 1 : 0.83)
     a.cut = now + (up ? 0.113 : 0.055)
   }
-  if ((up || release) && a.rpm > a.limit * 0.56 && now - a.lastPop > 0.22) {
+  if (a.name !== 'ev' && (up || release) && a.rpm > a.limit * 0.56 && now - a.lastPop > 0.22) {
     sample('pop' + (a.seq++ % 3), 0.66, 0.92 + 0.08 * (a.seq % 3), motor)
     if (state.turbo) sample('dump', 0.43, 1.04, motor)
     a.lastPop = now
@@ -286,7 +287,7 @@ export function rev(
   target(a.walls.gain, walls ? 0.29 : 0.057, 0.12)
   if (buffers.has(a.name)) engine.mix(a.name, a.rpm, 0.37 + drive * 0.66)
   else engine.mix('engine', 550 + 1120 * load, 0.64)
-  exhaust.mix('exh', Math.max(930, load * 8900), 0.27 + 0.58 * drive + load * 0.18)
+  exhaust.mix('exh', Math.max(930, load * 8900), a.name === 'ev' ? 0 : 0.27 + 0.58 * drive + load * 0.18)
   spool.mix('spool', 650 + load * 810, state.turbo ? load * load * drive * 0.18 : 0)
   air.mix('air', 570 + speed * 740, speed * speed * 0.4)
   tyres.mix('rubber', 610 + speed * 1060, speed * 0.24 + Math.abs(slip) * 0.35)

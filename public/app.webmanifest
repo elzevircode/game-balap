@@ -1,1 +1,15 @@
-{"name":"Apex Rush — Supercar Racing","short_name":"Apex Rush","start_url":"./","display":"fullscreen","background_color":"#090c11","theme_color":"#090c11","icons":[{"src":"./icon.png","type":"image/png","sizes":"512x512"}]}
+{
+  "name": "Apex Rush — Supercar Racing",
+  "short_name": "Apex Rush",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "lang": "id",
+  "background_color": "#090c11",
+  "theme_color": "#090c11",
+  "icons": [
+    {"src":"./icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"./icon.png","type":"image/png","sizes":"512x512"}
+  ]
+}

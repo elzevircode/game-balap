@@ -42,6 +42,13 @@ const server = createServer(async (req, res) => {
     const file = resolve(root, '.' + (path === '/' ? '/index.html' : path))
     if (!file.startsWith(root + sep)) throw Error()
     const target = path === '/ApexRush.apk' ? resolve('release/ApexRush.apk') : file
+    if (path === '/ApexRush.apk' && !existsSync(target)) {
+      res.writeHead(302, {
+        Location: 'https://raw.githubusercontent.com/elzevircode/game-balap/main/release/ApexRush.apk',
+      })
+      res.end()
+      return
+    }
     const info = await stat(target)
     if (!info.isFile()) throw Error()
     const data = await readFile(target)

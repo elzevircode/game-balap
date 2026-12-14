@@ -12,6 +12,52 @@ function clean(data) {
 }
 export function createHub() {
   const rooms = new Map()
+  const drivers = new Map(),
+    followers = new Map()
+  function publish(u) {
+    const online = []
+    for (const id of u.watch) if (drivers.has(id)) online.push([id, drivers.get(id).name])
+    u.send({ type: 'presence', online })
+  }
+  function unregister(u) {
+    if (!u.id) return
+    for (const id of u.watch) {
+      const set = followers.get(id)
+      set?.delete(u)
+      if (!set?.size) followers.delete(id)
+    }
+    drivers.delete(u.id)
+    followers.get(u.id)?.forEach(publish)
+  }
+  function presence(u, m) {
+    const valid = (id) => typeof id === 'string' && /^[A-F0-9]{12}$/.test(id)
+    if (
+      !valid(m.id) ||
+      !validName(m.name) ||
+      !Array.isArray(m.watch) ||
+      m.watch.length > 30 ||
+      !m.watch.every(valid)
+    )
+      return
+    if ((u.id && u.id !== m.id) || (drivers.has(m.id) && drivers.get(m.id) !== u)) return
+
+    const first = !u.id
+    for (const code of u.watch || []) {
+      const set = followers.get(code)
+      set?.delete(u)
+      if (!set?.size) followers.delete(code)
+    }
+    u.id = m.id
+    u.name = m.name
+    u.watch = new Set(m.watch)
+    drivers.set(u.id, u)
+    for (const id of u.watch) {
+      if (!followers.has(id)) followers.set(id, new Set())
+      followers.get(id).add(u)
+    }
+    publish(u)
+    if (first) followers.get(u.id)?.forEach(publish)
+  }
   const tell = (r, payload) => r.users.forEach((u) => u.send(payload))
   function lobby(r) {
     tell(r, {
@@ -64,7 +110,10 @@ export function createHub() {
     let u = { send, room: null, stamp: 0, count: 0 }
     const fail = (error) => send({ type: 'error', error })
     return {
-      close: () => disconnect(u),
+      close: () => {
+        unregister(u)
+        disconnect(u)
+      },
       handle(m) {
         if (!m || typeof m !== 'object') return
         let now = Date.now()
@@ -73,6 +122,9 @@ export function createHub() {
           u.stamp = now
         }
         if (++u.count > 100) return
+        if (m.type === 'check') return send({ type: 'compatibility', game: 'apex-rush', version: 3 })
+        if (m.type === 'presence' && !u.room) return presence(u, m)
+        if (u.id) return
         if (m.type === 'ping') return send({ type: 'pong', at: m.at })
         let r = u.room
         if (!r) {
@@ -176,6 +228,7 @@ export function createHub() {
             type: 'sync',
             t: g.t,
             cutoff: g.cutoff,
+            spins: g.list.filter((p) => !p.traffic).map((p) => +p.spin.toFixed(3)),
             slides: g.list.filter((p) => !p.traffic).map((p) => +p.slip.toFixed(3)),
             rows: g.list
               .filter((p) => !p.traffic)

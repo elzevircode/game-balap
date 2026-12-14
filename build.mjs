@@ -1,3 +1,4 @@
+import stereo from './src/stereo.json' with { type: 'json' }
 import { build } from 'esbuild'
 import { mkdir, cp, writeFile, readdir, readFile, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -6,7 +7,16 @@ await rm(root, { recursive: true, force: true })
 await mkdir(root, { recursive: true })
 await cp('out/_next', root + '/_next', { recursive: true })
 await cp('out/index.html', root + '/index.html')
-await cp('public', root, { recursive: true })
+await cp('public', root, {
+  recursive: true,
+  // Legacy sky strips and tiles have been superseded by env/thumbnail pairs.
+  filter: (file) => !/^public[\\/]art[\\/](sky|track)\d+\.webp$/.test(file),
+})
+// Mobile bundles restore the full lossless masters in android/build.sh.
+for (const name of stereo) {
+  await rm(root + '/audio/' + name + '.flac')
+  await cp('web-audio/' + name + '.ogg', root + '/audio/' + name + '.ogg')
+}
 const shell = (await readFile('out/index.html', 'utf8'))
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
   .replace(/<link [^>]*_next[^>]*>/g, '')

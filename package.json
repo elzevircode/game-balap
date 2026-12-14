@@ -1,6 +1,6 @@
 {
   "name": "apex-rush",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -12,7 +12,8 @@
     "test:net": "node scripts/latency.mjs",
     "ngrok": "npm run build && node server.js --ngrok",
     "exe": "bash desktop/build.sh",
-    "web": "npm run build && node scripts/web.mjs"
+    "web": "npm run build && node scripts/web.mjs",
+    "netlify": "npm run build && node scripts/netlify.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -11,10 +11,10 @@ const types = {
   '.woff2': 'font/woff2',
 }
 const files = {}
-for (const name of await readdir('public', { recursive: true })) {
+for (const name of await readdir('build/www', { recursive: true })) {
   const type = types[extname(name)]
   if (!type || /^art\/(sky|track)\d/.test(name)) continue
-  files[name] = [type, (await readFile('public/' + name)).toString('base64')]
+  files[name] = [type, (await readFile('build/www/' + name)).toString('base64')]
 }
 const source = await readFile('build/www/app.js', 'utf8')
 const shell = await readFile('build/offline.html', 'utf8')

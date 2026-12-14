@@ -1,3 +1,5 @@
+import { friends } from './friends.js'
+import { installButton } from './install.js'
 import { asset } from './assets.js'
 import directory from '../online.json'
 import { appLink, cloudOrigin, discover, readLink } from './online.js'
@@ -15,7 +17,10 @@ import { $, icon, btn, round, eyebrow, select, check, notice, time } from './ui.
 
 const view = $('#view'),
   android = window.ApexLAN,
-  pages = location.hostname === 'elzevircode.github.io',
+  pages =
+    location.hostname === 'elzevircode.github.io' ||
+    location.hostname.endsWith('.netlify.app') ||
+    !!document.querySelector('meta[name="apex-host"]'),
   standalone =
     !!window.apexFiles ||
     location.protocol === 'file:' ||
@@ -31,7 +36,7 @@ let player = localStorage.apexUser || sessionStorage.apexUser,
   traffic = true
 let opts = {
   fps: 60,
-  res: 100,
+  res: android || navigator.maxTouchPoints ? 90 : 100,
   control: 'auto',
   mirror: false,
   size: 72,
@@ -66,6 +71,8 @@ function acceptInvitation() {
   inviteServer = link.server
   if (player && car) multi()
 }
+let social,
+  custom = ''
 const defaultServer = () =>
   android
     ? discover(localStorage.onlineServer || localStorage.server || directory.server)
@@ -140,12 +147,14 @@ function home(html) {
   render(
     '<div class="home"><section class="access">' +
       html +
-      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v2.1</span></div>' +
+      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v3.0</span></div>' +
       (android || standalone
         ? ''
-        : '<div class="row downloads"><a href="https://raw.githubusercontent.com/elzevircode/game-balap/main/release/ApexRush.exe" download>' +
+        : '<div class="row downloads"><button id="installGame">' +
           icon('download') +
-          ' Windows</a><a href="' +
+          'Pasang di laptop</button><a class="exeLink" href="https://raw.githubusercontent.com/elzevircode/game-balap/main/release/ApexRush.exe" download>' +
+          icon('download') +
+          ' EXE</a><a href="' +
           (pages
             ? 'https://raw.githubusercontent.com/elzevircode/game-balap/main/release/ApexRush.apk'
             : './ApexRush.apk') +
@@ -156,6 +165,7 @@ function home(html) {
     'front',
     html.includes('id="solo"') ? 'menu' : 'auth',
   )
+  installButton()
   if (launchLink()) $('.foot').insertAdjacentHTML('beforeend', launchLink())
   showcase(0)
 }
@@ -254,8 +264,13 @@ function auth(register = false) {
 function enter() {
   prepareVehicles()
   car = get(carKey(), ride(slide))
-  opts = { ...defaults, ...get(prefKey(), {}) }
+  const saved = get(prefKey(), {})
+  opts = { ...defaults, ...saved }
+  if (defaults.res === 90 && !saved.mobileV3 && opts.res === 100) opts.res = 90
   soundMix(opts)
+  defaultServer().then((base) => {
+    if (player && base && !social) social = friends(player, base)
+  })
   if (pending || inviteServer) return multi()
   menu()
 }
@@ -279,6 +294,9 @@ function menu() {
   $('#garageBtn').onclick = garage
   $('#prefs').onclick = settings
   $('#logout').onclick = () => {
+    social?.close()
+    social = null
+    custom = ''
     delete localStorage.apexUser
     delete sessionStorage.apexUser
     player = null
@@ -325,7 +343,7 @@ function settings() {
       opts.bottom +
       '"></label><label class="field">Jarak dari tepi<input type="range" id="inset" min="1" max="13" value="' +
       opts.inset +
-      '"></label><p>W / ↑ gas, S / ↓ rem, spasi atau Shift + belok untuk drift, A D / ← → belok, C kamera, H klakson, Esc menu.</p></div><div class="card stack"><h3>Tampilan</h3>' +
+      '"></label><p>W / ↑ gas, S / ↓ rem, spasi atau Shift + belok untuk drift, A D / ← → belok, C kamera, tahan B untuk melihat belakang, H klakson, Esc menu. Geser dan tahan layar untuk mengitari mobil. Tahan gas, drift, dan belok penuh selama setengah detik untuk putaran 360°.</p></div><div class="card stack"><h3>Tampilan</h3>' +
       select('fps', 'Batas FPS', numbers([24, 30, 45, 60, 90, 120, 144], ' FPS'), opts.fps) +
       select(
         'res',
@@ -333,6 +351,7 @@ function settings() {
         [
           [50, 'Hemat • 50%'],
           [75, 'Seimbang • 75%'],
+          [90, 'Adaptif • hingga Full HD'],
           [100, 'Full HD • 1080p tetap'],
           [150, 'Ultra • hingga 4K'],
         ],
@@ -363,7 +382,7 @@ function settings() {
       const el = $('#' + key)
       opts[key] = el.type === 'checkbox' ? el.checked : key === 'control' ? el.value : +el.value
     }
-    save(prefKey(), opts)
+    save(prefKey(), { ...opts, mobileV3: true })
     menu()
     notice('Pengaturan disimpan.')
   }
@@ -392,7 +411,7 @@ function garage() {
         '</div><div class="card stack">' +
         select(
           'model',
-          'Koleksi mobil',
+          'Koleksi • ' + cars.length + ' mobil',
           cars.map((c, i) => [i, c[0]]),
           spec.id,
         ) +
@@ -471,7 +490,7 @@ const tiles = (index, votes = []) =>
         '<button class="track ' +
         (index === i ? 'selected' : '') +
         '" style="background-image:linear-gradient(0deg,#050911ef,transparent 92%),url(' +
-        asset('art/env' + i + '.webp') +
+        asset('art/thumb' + i + '.webp') +
         ')" data-track="' +
         i +
         '"><span class="kicker gold">' +
@@ -509,7 +528,9 @@ function solo() {
         .join('') +
       '</div>' +
       check('traffic', 'Lalu lintas', traffic) +
-      '</div><h3>15 lintasan</h3>' +
+      '</div><h3>' +
+      tracks.length +
+      ' lintasan</h3>' +
       tiles(choice) +
       '<div class="between playbar"><div><small id="selection"></small><h3>' +
       cars[car.id][0] +
@@ -545,7 +566,7 @@ function solo() {
   $('#quick').onclick = async (e) => {
     const button = e.currentTarget
     button.disabled = true
-    const base = await defaultServer()
+    const base = custom || (await defaultServer())
     if (!button.isConnected) return
     button.disabled = false
     if (!base) return multi('quick')
@@ -598,7 +619,7 @@ function multi(mode = '') {
     mode === 'quick' ? 'Cari lawan' : 'Multiplayer',
     '<div class="stack"><div class="card stack"><h3>Balap online</h3><p id="connection">Mencari server…</p>' +
       launchLink(code) +
-      '<details id="advanced"><summary>Server lain atau LAN</summary><label class="field">Alamat server<input id="server" type="url" placeholder="http://192.168.1.2:3000"></label><small>Untuk hotspot, gunakan QR atau alamat LAN dari host.</small></details>' +
+      '<details id="advanced"><summary>Tambah server sendiri atau LAN</summary><label class="field">Alamat server<input id="server" type="url" placeholder="http://192.168.1.2:3000"></label><small>Untuk hotspot, gunakan QR atau alamat LAN dari host.</small><div class="btnrow"><button id="probe" class="secondary">Cek &amp; gunakan</button><button id="default" class="secondary">Otomatis</button></div></details><details id="friends"></details>' +
       btn('quick', 'Cari lawan acak', 'people', 'secondary') +
       '</div><div class="split"><div class="card stack"><h3>Buat room</h3><p>2–10 pembalap • ' +
       cars[car.id][0] +
@@ -621,31 +642,109 @@ function multi(mode = '') {
   const field = $('#server'),
     info = $('#connection')
   let loading = true,
-    lookup
-  function changeServer(base) {
-    loading = false
-    field.value = base
-    info.textContent = base
-      ? 'Server • ' + base
-      : 'Server publik belum tersedia. Buka game dari tautan web atau pindai QR host.'
+    lookup,
+    selected = '',
+    probe
+  const automatic = defaultServer()
+  function checkCompatibility(base, manual = false) {
+    if (probe) {
+      probe.onclose = null
+      probe.onmessage = null
+      probe.close()
+    }
+    if (!base) return
+    info.textContent = 'Memeriksa koneksi…'
+    let conn
+    try {
+      conn = new WebSocket(base.replace(/^http/, 'ws') + '/race')
+    } catch {
+      info.textContent = 'Alamat tak dapat dibuka. Periksa HTTPS atau jaringan.'
+      return
+    }
+    probe = conn
+    const timeout = setTimeout(() => conn.close(), 6000)
+    conn.onopen = () => conn.send(JSON.stringify({ type: 'check' }))
+    conn.onclose = () => {
+      clearTimeout(timeout)
+      info.textContent = 'Server belum merespons. Solo offline tetap tersedia.'
+    }
+    conn.onmessage = (e) => {
+      clearTimeout(timeout)
+      conn.onclose = null
+      conn.close()
+      let result
+      try {
+        result = JSON.parse(e.data)
+      } catch {}
+      if (result?.type !== 'compatibility' || result.game !== 'apex-rush' || result.version !== 3) {
+        info.textContent = 'Versi server tidak cocok. Gunakan paket server 3.0.'
+        return
+      }
+      if (manual) {
+        custom = base
+        selectServer(base)
+      }
+      info.textContent =
+        base === custom ? 'Server sendiri terhubung • versi cocok' : 'Terhubung • versi cocok'
+    }
   }
-  if (chosen || !android) changeServer(chosen || webServer)
+  function selectServer(base) {
+    loading = false
+    selected = base
+    field.value = custom || ''
+    if (!base) {
+      info.textContent = 'Server belum tersedia.'
+      return
+    }
+    if (base !== social?.origin) {
+      social?.close()
+      social = friends(player, base)
+    }
+    social.mount($('#friends'))
+  }
+  function changeServer(base) {
+    selectServer(base)
+    checkCompatibility(base)
+  }
+  cleanup = () => {
+    if (probe) {
+      probe.onclose = probe.onmessage = null
+      probe.close()
+    }
+  }
+  if (chosen || custom || !android) changeServer(chosen || custom || webServer)
   else
-    lookup = defaultServer().then((base) => {
+    lookup = automatic.then((base) => {
       if (field.isConnected && loading) changeServer(base)
     })
-  field.oninput = () => changeServer(field.value)
+  if (custom) $('#advanced').open = true
+  $('#probe').onclick = () => {
+    try {
+      loading = false
+      checkCompatibility(address(field.value.trim()), true)
+    } catch {
+      notice('Masukkan alamat server yang valid.')
+    }
+  }
+  $('#default').onclick = async () => {
+    custom = ''
+    const base = await automatic
+    if (field.isConnected) {
+      $('#advanced').open = false
+      changeServer(base)
+    }
+  }
   async function online(msg) {
     if (loading) {
       info.textContent = 'Menunggu alamat server…'
       await lookup
       if (!field.isConnected) return
     }
-    if (!field.value.trim()) {
+    if (!selected) {
       $('#advanced').open = true
       return notice('Server online belum aktif. Anda masih bisa bermain lewat hotspot.')
     }
-    connect(msg, field.value)
+    connect(msg, selected)
   }
   $('#code').value = code
   if (code) $('#code').focus({ preventScroll: true })
@@ -673,7 +772,7 @@ function multi(mode = '') {
       if (!val) throw Error()
       changeServer(address(url.href))
       $('#code').value = val.toUpperCase()
-      notice('Undangan terbaca. Periksa alamat lalu gabung.')
+      notice('Undangan terbaca. Periksa kode lalu gabung.')
       return true
     } catch {
       notice('Undangan tidak dikenali.')
@@ -984,7 +1083,7 @@ function lobby(m) {
       (host ? btn('start', 'Mulai') : '') +
       '</div><div class="card stack"><h3>Undang teman</h3><h1 class="gold">' +
       m.code +
-      '</h1><canvas class="qr" id="qr"></canvas><input id="link" type="text" readonly>' +
+      '</h1><canvas class="qr" id="qr"></canvas><input id="link" type="text" hidden readonly>' +
       btn('copy', 'Salin undangan', null, 'secondary') +
       '</div></div>',
     back,
@@ -1001,9 +1100,11 @@ function lobby(m) {
     try {
       await navigator.clipboard.writeText(link)
     } catch {
+      $('#link').hidden = false
       $('#link').focus({ preventScroll: true })
       $('#link').select()
       if (!document.execCommand('copy')) return notice('Salin tautan yang dipilih.')
+      $('#link').hidden = true
     }
     notice('Undangan disalin.')
   }

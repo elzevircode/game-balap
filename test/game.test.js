@@ -121,8 +121,8 @@ test('brakes, walls, equal performance and collisions affect physics', () => {
   tick(r, {}, 0.02)
   assert.ok(a.hit && b.hit && a.v < 10)
 })
-test('15 courses complete with AI, stable coordinates and ordered results', () => {
-  assert.equal(tracks.length, 15)
+test('36 courses complete with AI, stable coordinates and ordered results', () => {
+  assert.equal(tracks.length, 36)
   tracks.forEach((t, i) => {
     const r = single({ level: i % 8, traffic: i % 2, track: i, limit: 180 }, { ...ride(), name: 'Player' })
     for (let j = 0; j < 9400 && !r.end; j++) tick(r, { Player: { gas: 1, steer: 0, brake: 0 } }, 0.02)

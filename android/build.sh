@@ -5,6 +5,7 @@ npm run build
 mkdir -p build/{sdk,classes,res/drawable-nodpi,assets/www,dex} release
 cp public/icon.png build/res/drawable-nodpi/apex.png
 node --input-type=module -e "import {rm,cp} from 'node:fs/promises';await rm('build/assets/www',{recursive:true,force:true});await cp('build/www','build/assets/www',{recursive:true,filter:file=>!file.endsWith('/_next')})"
+node --input-type=module -e "import {rm,cp} from 'node:fs/promises'; await rm('build/assets/www/audio',{recursive:true});await cp('public/audio','build/assets/www/audio',{recursive:true})"
 cp build/offline.html build/assets/www/index.html
 cd build/sdk
 fetch(){
@@ -41,4 +42,7 @@ fi
 apk=../release/ApexRush.apk
 "$tools"/apksigner sign --ks "$APEX_KEYSTORE" --ks-pass env:APEX_PASS --v4-signing-enabled false --out "$apk" aligned.apk
 "$tools"/apksigner verify --verbose "$apk"
+bytes=$(stat -c %s "$apk")
+echo "APK $bytes bytes"
+if [ "$bytes" -gt 100000000 ]; then echo "APK exceeds 100 MB" >&2; exit 1; fi
 "$tools"/aapt dump badging "$apk" | grep -E '^package:|^launchable-activity'

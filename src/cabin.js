@@ -1,0 +1,251 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { surface, tex, basic, mesh, box, bar, batch, phong } from './parts.js'
+import { cars } from './game.js'
+import { profile } from './shapes.js'
+
+const pi = Math.PI
+export function cabin(driver) {
+  const p = profile(driver.id)
+  const [model, max] = cars[p.id],
+    dash = new T.Group(),
+    wheel = new T.Group()
+  const side = p.right ? -1 : 1,
+    racing = [0, 4, 6, 10, 12, 21, 23, 24].includes(p.id)
+  const tone = p.vintage ? '#eed39a' : p.exotic ? '#ffb82d' : p.id % 2 ? '#38c8ff' : '#ef512e'
+  const leather = phong(p.vintage ? 0x4d2c1f : 0x15171b, { specular: 0x2a2a2b, shininess: 10 }),
+    carbon = phong(0x090a0d, { specular: 0x16161a }),
+    alloy = phong(0x94989c),
+    color = phong(driver.paint),
+    accent = basic(tone)
+  const rounded = (g, m, x, y, z, w, h, l, r) => mesh(g, new RoundedBoxGeometry(w, h, l, 2, r), m, x, y, z)
+  const consoleX = side * (p.width * 0.222)
+  const roof = p.upright ? 0.589 : p.exotic ? 0.477 : 0.515
+  const left = p.width * 0.484 - consoleX,
+    right = p.width * 0.484 + consoleX
+  // Curved instrument hood, stitching, side sills, windscreen pillars and bonnet.
+  rounded(dash, leather, consoleX, -0.418, -0.837, p.width * 1.51, 0.451, 0.54, 0.062)
+  rounded(dash, carbon, 0, -0.213, -0.911, 0.618, 0.309, 0.195, 0.062)
+  rounded(dash, leather, 0, -0.081, -0.928, 0.607, 0.042, 0.258, 0.021)
+  for (const d of [-1, 1]) {
+    const x = d < 0 ? -left : right
+    const top = x * 0.78
+    bar(dash, leather, [x, -0.279, -1.044], [top, roof, -0.515], p.upright ? 0.084 : 0.103, 0.122)
+    bar(dash, color, [x, -0.27, -1.111], [top, roof, -0.595], 0.098, 0.057)
+    rounded(dash, leather, x, -0.36, -0.614, 0.148, 0.37, 1.08, 0.056)
+    rounded(dash, color, x, -0.207, -0.55, 0.135, 0.012, 0.87, 0.005)
+    rounded(dash, color, d * 0.525, -0.168, -1.44, 0.255, 0.063, 0.704, 0.03)
+    box(dash, accent, d * 0.524, -0.224, -0.56, 0.46, 0.004, 0.006)
+    for (let j = 0; j < 22; j++)
+      box(dash, alloy, d * (0.313 + j * 0.023), -0.216, -0.567, 0.012, 0.0018, 0.002)
+  }
+  if (p.form !== 'open')
+    rounded(dash, carbon, consoleX, roof + 0.055, -0.593, p.width * 1.3, 0.18, 0.34, 0.04)
+  // Vents, turbine vanes, switches and central navigation display.
+  const roundVents = p.vintage || [2, 3, 8, 9, 14, 19, 29].includes(p.id)
+  for (const x of [-0.351, 0.351, side * 0.676]) {
+    const y = -0.278
+    if (roundVents) {
+      mesh(dash, new T.TorusGeometry(0.052, 0.006, 8, 32), alloy, x, y, -0.553)
+      mesh(dash, new T.CircleGeometry(0.052, 32), carbon, x, y, -0.552)
+      for (let i = 0; i < 9; i++) {
+        const a = (pi * 2 * i) / 9
+        bar(dash, alloy, [x, y, -0.55], [x + Math.cos(a) * 0.047, y + Math.sin(a) * 0.047, -0.55], 0.003)
+      }
+    } else {
+      rounded(dash, carbon, x, y, -0.554, 0.089, 0.105, 0.029, 0.012)
+      for (let i = 0; i < 6; i++) box(dash, alloy, x, y - 0.036 + i * 0.014, -0.538, 0.074, 0.003, 0.004)
+    }
+  }
+  if (p.form === 'open') bar(dash, alloy, [-left * 0.78, roof, -0.515], [right * 0.78, roof, -0.515], 0.045)
+  const nav = tex(
+    surface(384, 288, (g, w, h) => {
+      g.fillStyle = '#0d1520'
+      g.fillRect(0, 0, w, h)
+      if (!p.vintage) {
+        for (let i = 0; i < 33; i++) {
+          g.beginPath()
+          g.moveTo(i * 17 - 88, 0)
+          g.lineTo(384 - i * 7, 288)
+          g.strokeStyle = '#324054'
+          g.lineWidth = 1
+          g.stroke()
+        }
+        g.beginPath()
+        g.moveTo(202, 300)
+        g.bezierCurveTo(0, 23, 455, 299, 233, 0)
+        g.strokeStyle = tone
+        g.lineWidth = 8
+        g.stroke()
+        g.fillStyle = 'white'
+        g.font = 'bold 59px sans-serif'
+        g.fillText('▲', 154, 190)
+      }
+      g.fillStyle = '#060b0f'
+      g.fillRect(0, 0, w, 60)
+      g.fillStyle = tone
+      g.font = 'bold 27px sans-serif'
+      g.textAlign = 'center'
+      g.fillText(model.toUpperCase(), 192, 40, 352)
+    }),
+  )
+  rounded(dash, carbon, side * 0.505, -0.269, -0.535, 0.206, 0.153, 0.05, 0.016)
+  mesh(
+    dash,
+    new T.PlaneGeometry(0.181, 0.132),
+    new T.MeshBasicMaterial({ map: nav, toneMapped: false }),
+    side * 0.505,
+    -0.269,
+    -0.508,
+  )
+  for (let j = 0; j < 6; j++)
+    rounded(
+      dash,
+      j === 2 ? color : alloy,
+      side * (0.412 + j * 0.035),
+      -0.366,
+      -0.531,
+      0.022,
+      0.011,
+      0.041,
+      0.005,
+    )
+  // The instrument screen is uploaded at 20 Hz. The wheel moves at the render rate.
+  const screen = tex(surface(960, 320, () => {})),
+    g = screen.image.getContext('2d')
+  screen.generateMipmaps = false
+  screen.minFilter = T.LinearFilter
+  mesh(
+    dash,
+    new T.PlaneGeometry(0.544, 0.181),
+    new T.MeshBasicMaterial({ map: screen, toneMapped: false }),
+    0,
+    -0.167,
+    -0.807,
+  )
+  function dial(x, fraction, label, limit) {
+    g.save()
+    g.translate(x, 162)
+    g.strokeStyle = '#4d5865'
+    g.lineWidth = 7
+    g.beginPath()
+    g.arc(0, 0, 123, 0, 2 * pi)
+    g.stroke()
+    for (let i = 0; i <= 40; i++) {
+      g.save()
+      g.rotate(((i / 40) * 1.5 + 0.75) * pi)
+      g.fillStyle = i > 33 ? '#ef4437' : '#c9dded'
+      g.fillRect(99, i % 5 ? -1 : -3, i % 5 ? 9 : 17, i % 5 ? 2 : 6)
+      if (i % 5 === 0) {
+        g.translate(78, 0)
+        g.rotate(-((i / 40) * 1.5 + 0.75) * pi)
+        g.font = 'bold 23px sans-serif'
+        g.fillText(Math.round((limit * i) / 40), 0, 8)
+      }
+      g.restore()
+    }
+    g.fillStyle = tone
+    g.font = 'bold 18px sans-serif'
+    g.fillText(label, 0, 76)
+    g.rotate((fraction * 1.5 + 0.75) * pi)
+    g.fillStyle = '#ff4636'
+    g.fillRect(-24, -4, 129, 8)
+    g.fillStyle = '#cfcfcd'
+    g.beginPath()
+    g.arc(0, 0, 12, 0, 2 * pi)
+    g.fill()
+    g.restore()
+  }
+  let last
+  function draw(now, speed, audio, steer) {
+    wheel.rotation.z = -steer * 0.128
+    if (now - last < 50) return
+    last = now
+    const km = Math.round(speed * 3.6),
+      load = audio.load || 0
+    g.textAlign = 'center'
+    g.fillStyle = '#04080e'
+    g.fillRect(0, 0, 960, 320)
+    if (racing) {
+      for (let j = 0; j < 37; j++) {
+        g.fillStyle = j < load * 37 ? (j > 30 ? '#ff3425' : tone) : '#273242'
+        g.fillRect(22 + j * 25, 32, 20, 22 + j * 0.48)
+      }
+      g.fillStyle = tone
+      g.font = 'bold italic 93px sans-serif'
+      g.fillText(audio.rpm || 0, 177, 202)
+      g.font = 'bold 24px sans-serif'
+      g.fillText('RPM', 177, 246)
+      g.font = 'bold italic 145px sans-serif'
+      g.fillText(audio.gear || 1, 820, 210)
+    } else {
+      dial(154, km / max, 'KM/J', max)
+      dial(806, load, 'RPM × 1000', Math.round((audio.rpm || 0) / Math.max(load, 0.01) / 1000) || 8)
+      g.fillStyle = tone
+      g.font = 'bold 35px sans-serif'
+      g.fillText('GIGI  ' + (audio.gear || 1), 480, 67)
+    }
+    g.fillStyle = '#f4f8ff'
+    g.font = 'italic 900 122px sans-serif'
+    g.fillText(km, 480, 193)
+    g.font = 'bold 22px sans-serif'
+    g.fillText('KM/J', 480, 227)
+    g.fillStyle = tone
+    g.font = 'bold 26px sans-serif'
+    g.fillText(model.toUpperCase(), 480, 283, 385)
+    screen.needsUpdate = true
+  }
+  const r = p.upright ? 0.188 : racing ? 0.166 : p.vintage ? 0.183 : 0.173
+  wheel.position.set(0, -0.213, -0.506)
+  const path = []
+  for (let j = 0; j < 48; j++) {
+    const a = (2 * pi * j) / 48
+    path.push(
+      new T.Vector3(
+        r * Math.cos(a),
+        r * Math.min(racing ? 0.866 : 1, Math.max(p.vintage ? -1 : -0.806, Math.sin(a))),
+        0,
+      ),
+    )
+  }
+  mesh(
+    wheel,
+    new T.TubeGeometry(new T.CatmullRomCurve3(path, true), 96, p.vintage ? 0.013 : 0.023, 10, true),
+    leather,
+  )
+  rounded(wheel, carbon, 0, -0.012, 0.009, 0.133, 0.105, 0.058, 0.029)
+  for (const d of [-1, 1]) {
+    bar(wheel, p.vintage ? alloy : carbon, [d * 0.04, 0, 0], [d * r, 0.017, 0], 0.047, 0.042)
+    bar(wheel, alloy, [d * 0.03, -0.018, 0.024], [d * r, -0.015, 0.021], 0.007)
+    bar(wheel, carbon, [d * 0.026, -0.041, 0], [d * 0.038, -r * 0.795, 0], 0.032)
+    if (!p.vintage) {
+      rounded(wheel, alloy, d * 0.126, 0.046, -0.037, 0.032, 0.098, 0.011, 0.005)
+      for (let j = 0; j < 3; j++)
+        rounded(
+          wheel,
+          j === 2 ? color : alloy,
+          d * (0.081 + j * 0.017),
+          0.008,
+          0.025,
+          0.009,
+          0.012,
+          0.007,
+          0.003,
+        )
+    }
+  }
+  if (!p.vintage) rounded(wheel, accent, 0, r * (racing ? 0.866 : 1), 0, 0.017, 0.048, 0.048, 0.008)
+  const badge = tex(
+    surface(256, 80, (c) => {
+      c.fillStyle = '#12151a'
+      c.fillRect(0, 0, 256, 80)
+      c.fillStyle = tone
+      c.font = 'italic bold 56px sans-serif'
+      c.textAlign = 'center'
+      c.fillText(model.split(' ')[0].toUpperCase(), 128, 61, 235)
+    }),
+  )
+  mesh(wheel, new T.PlaneGeometry(0.09, 0.028), new T.MeshBasicMaterial({ map: badge }), 0, 0, 0.039)
+  dash.add(batch(wheel))
+  return { dash: batch(dash), draw }
+}
