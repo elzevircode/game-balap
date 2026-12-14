@@ -2,9 +2,11 @@
 
 Game balap 3D karya Peter untuk browser, Windows x64 dan Android. Tampilan dan menu berbahasa Indonesia.
 
-[Main di browser](https://elzevircode.github.io/game-balap/) · [Windows 64-bit](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush.exe) · [HTML portabel](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush-Web.html) · [Web server ngrok saat host aktif](https://evasive-nuzzle-hunter.ngrok-free.dev) · [Unduh APK Android](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush.apk) · [Paket server Pterodactyl](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush-server.zip)
+[Main di browser](https://elzevircode.github.io/game-balap/) · [Paket Netlify](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush-Netlify.zip) · [Windows 64-bit](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush.exe) · [HTML portabel](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush-Web.html) · [Web server ngrok saat host aktif](https://evasive-nuzzle-hunter.ngrok-free.dev) · [Unduh APK Android](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush.apk) · [Paket server Pterodactyl](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush-server.zip)
 
-![Apex Rush](public/art/apex.webp)
+![Balap di Bow Valley dalam mode Full HD](release/ApexRush-FullHD.jpg)
+
+[Lihat kokpit 1920 × 1080](release/ApexRush-Cockpit.jpg) · [SHA-256 unduhan](release/SHA256SUMS)
 
 ## Grafis dan suara 3.0
 
