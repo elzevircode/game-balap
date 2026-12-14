@@ -7,12 +7,27 @@ folder=$(mktemp -d)
 mkdir -p "$folder"/{build,release,node_modules,src}
 cp -r build/www "$folder/build/"
 cp -r node_modules/ws "$folder/node_modules/"
-cp server.js "$folder/"
-cp src/{game,rooms}.js "$folder/src/"
+# Include both glibc and Alpine builds for x86-64 Pterodactyl hosts.
+mkdir -p "$folder/node_modules/@ngrok"
+cp -r node_modules/@ngrok/ngrok "$folder/node_modules/@ngrok/"
+for libc in gnu musl; do
+  dep="@ngrok/ngrok-linux-x64-$libc"
+  modules=node_modules
+  if [ ! -d "$modules/$dep" ]; then
+    temp="$folder/deps-$libc"
+    mkdir "$temp"
+    cp package.json package-lock.json "$temp/"
+    npm ci --prefix "$temp" --omit=dev --include=optional --ignore-scripts --os=linux --cpu=x64 --libc="$libc"
+    modules="$temp/node_modules"
+  fi
+  cp -r "$modules/$dep" "$folder/node_modules/@ngrok/"
+done
+cp server.js online.json "$folder/"
+cp src/{game,rooms,online,tunnel}.js "$folder/src/"
 cp release/ApexRush.apk "$folder/release/"
-cp README.md "$folder/"
-node --input-type=module -e "import {readFileSync} from 'node:fs';const {name,version,engines,type,dependencies:{ws}}=JSON.parse(readFileSync('package.json'));console.log(JSON.stringify({name,version,type,engines,private:true,scripts:{start:'node server.js'},dependencies:{ws}},null,2))" > "$folder/package.json"
+cp README.md .env.example "$folder/"
+node --input-type=module -e "import {readFileSync} from 'node:fs';const {name,version,engines,type,dependencies:d}=JSON.parse(readFileSync('package.json'));console.log(JSON.stringify({name,version,type,engines,private:true,scripts:{start:'node server.js',ngrok:'node server.js --ngrok'},dependencies:{ws:d.ws,'@ngrok/ngrok':d['@ngrok/ngrok']}},null,2))" > "$folder/package.json"
 dest="$PWD/release/ApexRush-server.zip"
-(cd "$folder" && zip -q -r game.zip server.js package.json src node_modules build release README.md)
+(cd "$folder" && zip -q -r game.zip server.js online.json package.json src node_modules build release README.md .env.example)
 mv "$folder/game.zip" "$dest"
 unzip -tq "$dest"

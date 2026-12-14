@@ -2,7 +2,7 @@
 
 Game balap 3D bergaya arcade karya Peter untuk browser dan Android. Tampilan dan menu berbahasa Indonesia.
 
-[Unduh APK Android](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush.apk) · [Paket server Pterodactyl](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush-server.zip)
+[Buka web saat host aktif](https://evasive-nuzzle-hunter.ngrok-free.dev) · [Unduh APK Android](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush.apk) · [Paket server Pterodactyl](https://github.com/elzevircode/game-balap/raw/refs/heads/main/release/ApexRush-server.zip)
 
 ![Apex Rush](public/art/apex.webp)
 
@@ -35,22 +35,34 @@ npm start
 
 Buka http://localhost:3000/ di komputer yang menjalankan server. Port mengikuti SERVER_PORT, lalu PORT, lalu 3000. Untuk pengujian 10 klien lokal, jalankan `npm run test:net` di terminal kedua pada Node.js 22+ dan port 3000. Untuk build terpisah gunakan `npm run build`, kemudian `node server.js`.
 
+### Ngrok otomatis dengan domain tetap
+
+Gunakan APK 1.1 atau web. Satu proses Node.js menjalankan game dan agen resmi ngrok. Host harus tetap menyala selama sesi. Tidak perlu membuat API key atau menjalankan perintah tunnel di terminal terpisah.
+
+1. Masuk ke ngrok dan lihat [domain milik akun](https://dashboard.ngrok.com/domains). Gunakan domain pengembangan gratis yang diberikan ngrok. Jangan memilih domain acak.
+2. Di mesin host, masukkan [authtoken ngrok](https://dashboard.ngrok.com/get-started/your-authtoken) sebagai variabel privat `NGROK_AUTHTOKEN`. Domain `evasive-nuzzle-hunter.ngrok-free.dev` sudah ditetapkan di online.json. Biarkan `NGROK_DOMAIN` kosong. Jika panel tidak menyediakan variabel privat, salin `.env.example` ke `.env` di samping server.js dan isi hanya NGROK_AUTHTOKEN di sana. Batasi akses file tersebut. Jangan pernah mengunggah `.env` atau token ke GitHub, APK, tangkapan layar atau chat.
+3. Jalankan `node server.js` dari ZIP atau `npm run ngrok` dari repositori setelah `npm ci --include=dev`. Gunakan Node.js 22 atau 24. Jika memakai ZIP di Windows atau arsitektur lain selain Linux x64, jalankan `npm install --include=optional` di folder hasil ekstraksi agar paket ngrok sesuai OS. Pada Pterodactyl ikuti langkah di bawah.
+4. Setelah konsol menampilkan **Apex Rush online**, bagikan URL HTTPS itu kepada pemain. Pada web, ngrok gratis bisa menampilkan halaman konfirmasi kunjungan. Pemain Android dapat membuka tautan di browser, memilih **Buka di APK** dan membuat atau bergabung ke room. APK menyimpan alamat online setelah koneksi berhasil.
+5. APK 1.1 mendapatkan alamat dari online.json di GitHub saat pemain masuk ke Multiplayer. Tidak perlu memasukkan alamat server atau menginstal ulang. Pastikan file di ZIP dan di GitHub menunjuk domain yang sama.
+
+Domain harus tetap terdaftar pada akun. Hentikan agen lain yang sudah menggunakan domain tersebut. Pengelola server lain dapat mengatur NGROK_DOMAIN untuk mengesampingkan nilai lokal tanpa mengubah direktori resmi. Server tidak akan meminta domain acak apabila alamat ditolak.
+
+Jika ngrok tidak tersedia, `node server.js` masih dapat dipakai untuk LAN. Mode `npm run ngrok` berhenti jika tunnel gagal dibuka. Periksa aturan jaringan penyedia hosting, dukungan koneksi keluar ke ngrok, kuota gratis dan kode kesalahan di konsol. Restart server mengakhiri room yang aktif.
+
 ### Pterodactyl
 
 1. Siapkan satu server dengan egg Node.js 22 atau 24. Unduh ZIP server di atas, unggah ke Files dan ekstrak di direktori utama sehingga server.js sejajar dengan package.json. ZIP sudah memuat aset dan dependensi runtime. Jangan jalankan git pull otomatis di direktori ZIP.
 2. Isi file utama dengan `server.js` atau startup command `node server.js`. Untuk panel yang menjalankan npm, gunakan `npm start` di direktori hasil ekstraksi. Jika node_modules dihapus panel, jalankan `npm install --omit=dev` di paket ZIP.
-3. Pastikan SERVER_PORT sesuai alokasi TCP. Server mendengarkan di 0.0.0.0. Untuk internet, pasang reverse proxy HTTPS yang meneruskan HTTP dan WebSocket Upgrade pada /race ke port tersebut. Gunakan satu instance. Masukkan domain HTTPS yang sama di APK.
+3. Pastikan SERVER_PORT sesuai alokasi TCP. Server mendengarkan di 0.0.0.0. Dengan ngrok aktif, gunakan URL HTTPS di konsol. Ngrok meneruskan HTTP dan WebSocket /race ke port game secara otomatis. Gunakan satu instance server.
 4. Jika memakai repositori lengkap sebagai pengganti ZIP, gunakan `npm ci --include=dev && npm start`. Jalankan `npm run pack:server` dari sumber untuk membuat ulang ZIP.
 
-### Hosting tanpa mengelola VPS
+### Opsi lain untuk hosting
 
 [Deploy di Render](https://render.com/deploy?repo=https://github.com/elzevircode/game-balap) menggunakan render.yaml. Hubungkan repositori ke akun Render, pilih Blueprint, periksa paket gratis dan wilayah Singapura, lalu deploy satu web service. Jika paket atau wilayah tidak tersedia, periksa opsi dan harga sebelum lanjut. Buka URL HTTPS hasil deploy. Pastikan /healthz memberikan respons JSON dengan game apex-rush dan protocol 1. Setelah layanan tidur, APK mencoba membuka koneksi Render selama maksimal 90 detik. GitHub Pages saja tidak menjalankan server WebSocket.
 
 ### Alamat otomatis untuk semua pemain
 
 Pemilik repositori dapat mengaktifkan alamat bawaan dengan mengisi properti `server` di [online.json](online.json) menggunakan origin HTTPS publik yang sudah diuji, tanpa path, port tambahan, token atau kata sandi. Nilai `null` berarti alamat global belum ditentukan. Aplikasi resmi mengambil konfigurasi dari cabang main milik elzevircode/game-balap melalui HTTPS. GitHub bisa menyimpan versi lama selama beberapa menit. Jika alamat berubah, perbarui file tersebut tanpa membangun ulang APK. Hanya domain layanan Render dan ngrok yang didukung untuk deteksi otomatis. Undangan dari web dapat dibuka lewat **Buka di APK** untuk langsung memilih server dan mengisi kode room.
-
-Untuk ngrok, jalankan server dan agen ngrok yang sudah diautentikasi di mesin yang sama. Jalankan `ngrok http 3000` di terminal kedua, lalu gunakan alamat HTTPS yang diberikan. Situs hanya tersedia selama mesin, server dan tunnel tetap berjalan. Simpan authtoken hanya di mesin host. Jangan memasukkan token ke APK, GitHub atau alamat undangan.
 
 ## Build APK dari sumber
 

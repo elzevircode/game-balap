@@ -4,6 +4,18 @@ import { extname, resolve, sep } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { createHub } from './src/rooms.js'
 import { networkInterfaces } from 'node:os'
+import { existsSync } from 'node:fs'
+import { openTunnel, tunnelError } from './src/tunnel.js'
+
+if (existsSync('.env')) {
+  if (process.loadEnvFile) process.loadEnvFile('.env')
+  else console.warn('Gunakan Node.js 22+ untuk membaca .env.')
+}
+const tunnelEnabled = !!process.env.NGROK_AUTHTOKEN?.trim()
+if (process.argv.includes('--ngrok') && !tunnelEnabled) {
+  console.error('Isi NGROK_AUTHTOKEN di pengaturan host atau .env sebelum memulai.')
+  process.exit(1)
+}
 const root = resolve('build/www')
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -81,8 +93,28 @@ setInterval(() => {
   }
 }, 10).unref()
 const port = Number(process.env.SERVER_PORT || process.env.PORT || 3000)
-server.listen(port, '0.0.0.0', () => {
-  console.log('Apex Rush •', port)
+server.listen(port, '0.0.0.0', async () => {
+  const boundPort = server.address().port
+  console.log('Apex Rush •', boundPort)
   for (const net of Object.values(networkInterfaces()).flat())
-    if (net.family === 'IPv4' && !net.internal) console.log('LAN http://' + net.address + ':' + port)
+    if (net.family === 'IPv4' && !net.internal) console.log('LAN http://' + net.address + ':' + boundPort)
+  if (!tunnelEnabled) return
+  try {
+    const listener = await openTunnel(boundPort, { domain: process.env.NGROK_DOMAIN })
+    const shutdown = async () => {
+      const timer = setTimeout(() => process.exit(0), 3000)
+      timer.unref()
+      try {
+        await listener.close()
+      } finally {
+        process.exit(0)
+      }
+    }
+    process.once('SIGTERM', shutdown)
+    process.once('SIGINT', shutdown)
+  } catch (error) {
+    console.error(tunnelError(error))
+    if (process.argv.includes('--ngrok')) process.exit(1)
+    console.log('Server tetap aktif untuk LAN.')
+  }
 })
