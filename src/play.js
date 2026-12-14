@@ -1,3 +1,4 @@
+import { frameClock, swivel } from './quality.js'
 import { road, clamp, ranks, tick, drive, tracks } from './game.js'
 import { world } from './graphics.js'
 import { raceAudio, rev, tone, horn, sample } from './audio.js'
@@ -21,9 +22,11 @@ export function play(game, name, settings, send, exit, finish) {
     analogValue = 0,
     skidTime = 0,
     previous = '',
+    hudAt = -Infinity,
     input = { gas: 0, steer: 0, brake: 0, drift: 0 }
   let last = performance.now(),
-    rendered = 0,
+    shouldDraw = frameClock(settings.fps),
+    turn = swivel(),
     acc = 0,
     ping = 0,
     serverAt = last,
@@ -125,8 +128,10 @@ export function play(game, name, settings, send, exit, finish) {
     }
   }
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(stage, type, release)
+  hud.classList.toggle('inCar', pov === 2)
   function change() {
     pov = (pov + 1) % 5
+    hud.classList.toggle('inCar', pov === 2)
     notice(['Kejar', 'Jauh', 'Kokpit', 'Kap mesin', 'Lihat belakang'][pov])
   }
   function honk() {
@@ -139,7 +144,7 @@ export function play(game, name, settings, send, exit, finish) {
     keys.clear()
     held.clear()
     drag = null
-    offset = orbit = 0
+    offset = 0
     analogValue = 0
     hud.querySelectorAll('.down').forEach((el) => el.classList.remove('down'))
     if (analog) $('#stick span').style.transform = ''
@@ -241,7 +246,6 @@ export function play(game, name, settings, send, exit, finish) {
     ping = ms
     serverAt = performance.now()
     game.t = m.t + Math.min(0.13, ping / 2000)
-    game.cutoff = m.cutoff
     m.rows.forEach(([s, x, v, vx, top, hit, finish, left], i) => {
       const p = racers[i]
       Object.assign(p, { top, hit, finish, left })
@@ -268,21 +272,26 @@ export function play(game, name, settings, send, exit, finish) {
         p.s += p.v * dt
         p.x += p.vx * dt
       }
-      const a = Math.abs(target.s - p.s) > 6 ? 1 : Math.min(1, dt * 18)
+      const error = Math.abs(target.s - p.s)
+      // Amortize routine latency corrections. Snap only on a real disconnect or finish.
+      const a = error > 45 || p.finish ? 1 : -Math.expm1(-dt * (error > 9 ? 13 : p === me ? 5.5 : 10))
       for (const k of ['s', 'x', 'v', 'vx']) p[k] += (target[k] - p[k]) * a
     }
   }
   function loop(now) {
-    const elapsed = Math.min(0.25, (now - last) / 1000)
+    const elapsed = clamp((now - last) / 1000, 0, 0.25)
     last = now
     if (!paused) {
       if (!send) read()
       const look = keys.has('KeyB') ? Math.PI : offset
-      orbit += (look - orbit) * (1 - Math.exp(-elapsed * 17))
-      if (!look && Math.abs(orbit) < 0.01) orbit = 0
+      orbit = turn(look, elapsed)
       if (send) {
         transmit(now)
-        if (now - serverAt < 1200) online(elapsed)
+        if (now - serverAt < 1200) {
+          // A dropped frame must not produce a large integration step.
+          const steps = Math.max(1, Math.ceil(elapsed / 0.016))
+          for (let k = 0; k < steps; k++) online(elapsed / steps)
+        }
       } else {
         acc += elapsed
         while (acc >= 0.01) {
@@ -291,9 +300,7 @@ export function play(game, name, settings, send, exit, finish) {
         }
         if (game.end) return finish()
       }
-      const frameTime = 1000 / settings.fps
-      if (now - rendered >= frameTime - 0.6) {
-        rendered = !rendered || now - rendered > 2 * frameTime ? now : rendered + frameTime
+      if (shouldDraw(now)) {
         let near = null
         for (const other of game.list) {
           if (other === me || other.left || other.finish || Math.abs(other.s - me.s) >= 45) continue
@@ -311,14 +318,22 @@ export function play(game, name, settings, send, exit, finish) {
           near,
           walls: tracks[game.opt.track][5] === 'city' || (me.s % 530 > 90 && me.s % 530 < 190),
         })
+        graphics.draw(pov, now, input.brake, audio, orbit, game.t >= 0 ? acc : 0)
+        if (now - hudAt < 32) {
+          frame = requestAnimationFrame(loop)
+          return
+        }
+        hudAt = now
         gear.textContent = game.t < 0 ? 'N' : audio.gear
         rpm.textContent = audio.rpm + ' RPM'
         revs.style.transform = 'scaleX(' + audio.load + ')'
-        graphics.draw(pov, now, input.brake, audio, orbit)
         const n = game.t < 0 ? Math.ceil(-game.t) : game.t < 0.9 ? 'GAS!' : me.finish ? 'FINIS' : ''
+        const waiting = send && me.finish && racers.filter((p) => !p.finish && !p.left).length
+        count.classList.toggle('waiting', !!waiting)
+        if (waiting) count.textContent = 'Finis  •  Menunggu ' + waiting + ' pembalap'
         if (n !== oldCount) {
           oldCount = n
-          count.textContent = n
+          if (!waiting) count.textContent = n
           if (n)
             count.animate?.(
               [
@@ -344,13 +359,11 @@ export function play(game, name, settings, send, exit, finish) {
             ? 'DRIFT  ' + Math.floor(me.driftMeters) + ' M'
             : ''
         const ratio = clamp((me.s / game.length) * 100, 0, 100)
-        bar.style.width = ratio + '%'
+        bar.style.transform = 'scaleX(' + ratio / 100 + ')'
         pct.textContent = Math.floor(ratio) + '%'
         gas.textContent = Math.round(me.v * 3.6)
         pos.textContent = ranks(game).indexOf(me) + 1
-        timer.textContent = time(
-          Math.max(0, Math.min(game.opt.limit, game.cutoff ?? Infinity) - Math.max(0, game.t)),
-        )
+        timer.textContent = time(Math.max(0, game.opt.limit - Math.max(0, game.t)))
       }
     }
     frame = requestAnimationFrame(loop)

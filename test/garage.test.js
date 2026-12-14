@@ -33,7 +33,13 @@ test('every route has a panorama, a menu thumbnail and room for ten plus traffic
 })
 test('32 unique body meshes, both levels of detail and working cockpit instruments', () => {
   const seen = new Set()
-  const context = new Proxy({}, { get: (obj, k) => obj[k] || (() => {}) })
+  const context = new Proxy(
+    {
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (obj, k) => obj[k] || (() => {}) },
+  )
   globalThis.document = { createElement: () => ({ getContext: () => context }) }
   try {
     assert.equal(shapes.length, cars.length)

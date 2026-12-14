@@ -48,6 +48,10 @@ export default function Race() {
         <div>
           DEVELOPED BY <b>PETER</b>
         </div>
+        <div className="bootTrack" role="progressbar" aria-label="Memuat game">
+          <i />
+        </div>
+        <small>MENYIAPKAN LINTASAN</small>
       </div>
     </>
   )

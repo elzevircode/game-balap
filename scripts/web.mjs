@@ -34,9 +34,10 @@ const style=document.createElement('style')
 style.textContent=${JSON.stringify(css)}.replace(/url\\(([^)]+)\\)/g,(all,k)=>window.apexFiles[k]?'url('+window.apexFiles[k]+')':all)
 document.head.append(style);
 `
-let credits = ''
+let credits = await readFile('LICENSE', 'utf8')
 for (const name of [
   'credits.txt',
+  'ZXing-LICENSE.txt',
   'models/Car-LICENSE.md',
   'barlow-LICENSE.txt',
   'barlow-condensed-LICENSE.txt',

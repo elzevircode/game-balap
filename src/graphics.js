@@ -7,7 +7,7 @@ import * as T from 'three'
 import { surface, tex, basic, phong, mesh, box, bar, batch } from './parts.js'
 import { coachwork } from './vehicles.js'
 import { profile } from './shapes.js'
-import { cars, tracks, road, height, clamp } from './game.js'
+import { cars, tracks, routes, road, height, clamp } from './game.js'
 
 const PI = Math.PI
 function studio() {
@@ -29,227 +29,6 @@ function studio() {
   env.needsUpdate = true
   return env
 }
-function loft(group, material, rings) {
-  let points = [],
-    idx = [],
-    n = rings[0].length
-  rings.forEach((ring, i) =>
-    ring.forEach((p, j) => {
-      points.push(...p)
-      const a = i * n + j,
-        b = i * n + ((j + 1) % n)
-      if (i) idx.push(a - n, a, b, b, b - n, a - n)
-    }),
-  )
-  for (let j = 1; j < n - 1; j++) {
-    let t = (rings.length - 1) * n
-    idx.push(0, j, j + 1, t, t + j + 1, t + j)
-  }
-  let geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geo.setIndex(idx)
-  geo.computeVertexNormals()
-  return mesh(group, geo, material)
-}
-function makeCar(p, env, high = true) {
-  const g = new T.Group(),
-    shape = cars[p.id][3],
-    van = shape === 5,
-    round = shape === 3
-  const glossy = (c, r) =>
-    phong(c, { envMap: env, combine: T.MixOperation, reflectivity: r, shininess: 100, specular: 0xaaaaaa })
-  const paint = glossy(p.paint, 0.21),
-    trim = glossy(p.trim, 0.12),
-    glass = glossy(p.glass, 0.48),
-    black = phong(0x090b12),
-    rim = glossy(p.rim, 0.45),
-    head = basic(0xf3fcff),
-    tail = basic(p.light)
-  const zRear = van ? 2.03 : round ? 1.55 : 1.31
-  const top = van ? 1.8 : round ? 1.39 : shape === 4 ? 1.12 : shape === 1 ? 1.32 : 1.23
-  // Sculpted fenders and waistline, nose toward -Z.
-  const sections = [
-    [-2.29, 0.77, 0.49],
-    [-2.2, 0.94, 0.59],
-    [-1.9, 1, 0.72],
-    [-1.53, 1.045, 0.87],
-    [-1.18, 1.01, 0.84],
-    [-0.77, 0.99, 0.75],
-    [0, 0.98, 0.7],
-    [0.73, 1.01, 0.78],
-    [1.3, 1.08, 0.92],
-    [1.65, 1.06, 0.9],
-    [2, 1, 0.84],
-    [2.19, 0.94, 0.81],
-    [2.23, 0.88, 0.72],
-  ]
-  loft(
-    g,
-    paint,
-    sections.map(([z, w, h]) => {
-      h += van ? 0.19 : 0
-      return [
-        [-w * 0.8, 0.15, z],
-        [-w, 0.28, z],
-        [-w, h * 0.86, z],
-        [-w * 0.91, h, z],
-        [-w * 0.68, h - 0.03, z],
-        [0, h - (z < -0.9 && !van ? 0.11 : 0), z],
-        [w * 0.68, h - 0.03, z],
-        [w * 0.91, h, z],
-        [w, h * 0.86, z],
-        [w, 0.28, z],
-        [w * 0.8, 0.15, z],
-      ]
-    }),
-  )
-  const roof = [
-    [-1.12, 0.82, van ? 0.99 : 0.68],
-    [-0.47, 0.77, top - 0.16],
-    [-0.15, 0.725, top - 0.025],
-    [0.1, 0.71, top],
-    [van ? 1.5 : 0.66, 0.7, top - 0.012],
-    [zRear, 0.79, van ? top - 0.06 : top - 0.25],
-    [van ? 2.08 : 1.77, 0.84, van ? 0.96 : 0.8],
-  ]
-  loft(
-    g,
-    glass,
-    roof.map(([z, w, h]) => [
-      [-0.9, 0.64, z],
-      [-w - 0.04, h - 0.1, z],
-      [-w, h - 0.035, z],
-      [0, h, z],
-      [w, h - 0.035, z],
-      [w + 0.04, h - 0.1, z],
-      [0.9, 0.64, z],
-    ]),
-  )
-  const end = van ? 1.65 : 0.69
-  box(g, paint, 0, top - 0.012, (end - 0.12) / 2, 1.36, 0.045, end + 0.12)
-  box(g, trim, 0, 0.16, 0, 1.96, 0.11, 4.58)
-  box(g, black, 0, 0.46, 2.21, 1.74, 0.37, 0.08)
-  box(g, trim, 0, 0.21, 2.25, 2.04, 0.09, 0.22)
-  box(g, black, 0, 0.38, -2.26, 1.62, 0.19, 0.08)
-  box(g, trim, 0, 0.13, -2.25, 2.04, 0.055, 0.26)
-  if (p.stripe) {
-    for (const d of [-1, 1]) {
-      box(g, trim, d * 0.13, top + 0.013, 0.27, 0.18, 0.015, 0.83)
-      bar(g, trim, [d * 0.13, 0.48, -2.28], [d * 0.13, 0.79, -1.08], 0.18, 0.023)
-      box(g, trim, d * 0.13, 0.86, 1.97, 0.18, 0.02, 0.42)
-    }
-  }
-  for (const d of [-1, 1]) {
-    bar(g, paint, [d * 0.86, van ? 1 : 0.71, -1.1], [d * 0.68, top, -0.13], 0.075, 0.06)
-    bar(g, paint, [d * 0.69, top, end], [d * 0.89, 0.83, van ? 2 : 1.68], 0.16, 0.08)
-    box(g, trim, d * 0.986, 0.21, 0, 0.09, 0.12, 1.98)
-    box(g, trim, d * 0.96, 0.89, -0.58, 0.25, 0.061, 0.09)
-    box(g, paint, d * 1.11, 0.94, -0.6, 0.21, 0.115, 0.22)
-    bar(g, black, [d * 0.98, 0.65, 0.37], [d * 1.035, 0.49, 0.92], 0.05, 0.3)
-    bar(g, head, [d * 0.55, 0.58, -2.23], [d * 0.92, 0.723, -1.92], 0.067, 0.049)
-    bar(g, head, [d * 0.57, 0.55, -2.24], [d * 0.91, 0.665, -2.01], 0.032, 0.027)
-    const l = p.id % 4
-    if (l === 2 || round) {
-      for (const x of [0.56, 0.83])
-        mesh(g, new T.TorusGeometry(0.096, 0.028, 6, 18), tail, d * x, 0.674, 2.237)
-    } else {
-      bar(g, tail, [d * (l === 0 ? 0.28 : 0.02), 0.655, 2.273], [d * 0.885, 0.705, 2.233], 0.045, 0.065)
-      bar(g, tail, [d * 0.88, 0.705, 2.23], [d * 0.987, 0.718, 2.05], 0.045, 0.061)
-      bar(g, tail, [d * 0.88, 0.69, 2.235], [d * 0.76, 0.545, 2.264], 0.033, 0.046)
-    }
-    for (const x of [0.59, 0.79]) {
-      mesh(g, new T.TorusGeometry(0.074, 0.017, 6, 16), rim, d * x, 0.346, 2.292)
-      mesh(g, new T.CircleGeometry(0.074, 14), black, d * x, 0.346, 2.29)
-    }
-    if (p.wing) {
-      bar(g, trim, [d * 0.58, 0.78, 1.78], [d * 0.58, 1.13, 2.03], 0.06, 0.1)
-      box(g, trim, d * 1.075, 1.14, 2.03, 0.045, 0.2, 0.36)
-    }
-    for (let j = 0; j < 3; j++) box(g, trim, d * (j + 0.5) * 0.16, 0.235, 2.28, 0.045, 0.18, 0.18)
-    for (const z of [-1.46, 1.43]) {
-      const cy = 0.395,
-        wx = 1.011
-      const tyre = mesh(
-        g,
-        new T.CylinderGeometry(0.399, 0.399, 0.34, high ? 36 : 18),
-        black,
-        d * 0.899,
-        cy,
-        z,
-      )
-      tyre.rotation.z = PI / 2
-      mesh(g, new T.TorusGeometry(0.307, 0.024, 6, high ? 30 : 16), rim, d * 1.077, cy, z).rotation.y = PI / 2
-      if (high) {
-        mesh(g, new T.CylinderGeometry(0.195, 0.195, 0.03, 20), trim, d * 1.073, cy, z).rotation.z = PI / 2
-        box(g, paint, d * 1.09, cy, z + 0.18, 0.035, 0.24, 0.073)
-      }
-      for (let j = 0; j < 8; j++) {
-        const a = (j * PI) / 4
-        bar(
-          g,
-          rim,
-          [d * 1.117, cy, z],
-          [d * 1.094, cy + 0.306 * Math.sin(a), z + 0.306 * Math.cos(a)],
-          0.027,
-          0.04,
-        )
-      }
-      mesh(g, new T.CylinderGeometry(0.078, 0.078, 0.045, 10), trim, d * 1.122, cy, z).rotation.z = PI / 2
-      mesh(g, new T.TorusGeometry(0.422, 0.035, 6, 24, PI), paint, d * wx, cy, z).rotation.y = PI / 2
-    }
-  }
-  if (p.wing) box(g, trim, 0, 1.13, 2.035, 2.19, 0.062, 0.295)
-  if (high) {
-    if (!van)
-      for (let i = 0; i < 6; i++) {
-        const y = 0.86 + (0.036 * (5 - i)) / 6
-        box(g, trim, 0, y + 0.025, 1.46 + i * 0.095, 1.07, 0.028, 0.052)
-      }
-    if (!van)
-      for (const d of [-1, 1]) {
-        bar(g, trim, [d * 0.72, 0.83, 1.92], [d * 0.66, top - 0.025, end], 0.11, 0.067)
-        bar(g, paint, [d * 0.98, 0.32, 0.87], [d * 0.95, 0.57, -0.84], 0.078, 0.052)
-        bar(g, black, [d * 0.29, 0.54, -2.05], [d * 0.39, 0.713, -1.48], 0.085, 0.035)
-      }
-    for (let j = 0; j < 5; j++) box(g, trim, 0, 0.374 + j * 0.046, -2.305, 1.5, 0.012, 0.01)
-    if (shape === 1) {
-      mesh(g, new T.TorusGeometry(0.19, 0.024, 6, 28), rim, 0, 0.399, -2.31).scale.x = 0.76
-    }
-  }
-  if (van) {
-    box(g, paint, 0, 1.19, 2.077, 1.8, 0.55, 0.1)
-    box(g, glass, 0, 1.42, 2.14, 1.65, 0.49, 0.05)
-  }
-
-  box(g, black, 0, 0.442, 2.284, 0.54, 0.16, 0.045)
-  const badge = tex(
-    surface(256, 64, (c) => {
-      c.fillStyle = '#101116'
-      c.fillRect(0, 0, 256, 64)
-      c.font = 'italic 900 45px sans-serif'
-      c.textAlign = 'center'
-      c.fillStyle = '#ffbd12'
-      c.fillText('APEX', 128, 48)
-    }),
-  )
-  mesh(g, new T.PlaneGeometry(0.5, 0.136), new T.MeshBasicMaterial({ map: badge }), 0, 0.442, 2.309)
-  const shadow = tex(
-    surface(128, 256, (c) => {
-      c.filter = 'blur(9px)'
-      c.fillStyle = '#000e'
-      c.fillRect(15, 20, 98, 216)
-    }),
-  )
-  mesh(
-    g,
-    new T.PlaneGeometry(3.25, 6.35),
-    new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false }),
-    0,
-    0.036,
-    0,
-  ).rotation.x = -PI / 2
-  return batch(g)
-}
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const models = new Map()
 function model(file) {
@@ -262,15 +41,15 @@ function model(file) {
 }
 // Body, glass, trim, wheel hubs and tyres are separate batches in the Godot export.
 export function prepareVehicles() {
-  for (const file of ['velocity', 'velocity-low', 'paddock']) {
-    model(file).catch(() => models.delete(file))
-  }
+  return Promise.all(
+    ['velocity', 'velocity-low', 'paddock'].map((file) => model(file).catch(() => models.delete(file))),
+  )
 }
-function vehicle(p, env, high = true) {
-  if (p.traffic) return makeCar(p, env, false)
+function vehicle(p, high = true) {
+  if (p.traffic) return coachwork(p, false)
   if (p.id !== 0) return coachwork(p, high)
   const root = new T.Group(),
-    fallback = makeCar(p, env, false)
+    fallback = coachwork(p, false)
   root.add(fallback)
   const file = high ? 'velocity' : 'velocity-low'
   model(file)
@@ -490,11 +269,11 @@ function setup(parent) {
   return {
     scene,
     camera,
-    env,
     sun,
     resize,
     close: () => {
       dispose(scene)
+      scene.background?.dispose?.()
       sun.shadow.dispose()
       if (scene.environment !== env) scene.environment?.dispose()
       env.dispose()
@@ -503,8 +282,8 @@ function setup(parent) {
   }
 }
 export function showroom(parent, profile) {
-  const { scene, camera, env, resize, close } = setup(parent)
-  const car = vehicle(profile, env)
+  const { scene, camera, resize, close } = setup(parent)
+  const car = vehicle(profile)
   const entered = performance.now()
   scene.add(car)
   let angle = -2.48,
@@ -512,6 +291,7 @@ export function showroom(parent, profile) {
     x,
     last = 0
   parent.onpointerdown = (e) => {
+    if (e.target.closest('button')) return
     x = e.clientX
     parent.setPointerCapture(e.pointerId)
   }
@@ -689,9 +469,9 @@ function routeBanner(scene, i, side, light) {
         c.font = 'italic 900 81px sans-serif'
         c.textAlign = 'center'
         c.fillStyle = '#f7f8ff'
-        c.fillText('APEX', 324, 94)
+        c.fillText(tracks[i][1].toUpperCase(), 500, 94, 516)
         c.fillStyle = light
-        c.fillText('RUSH', 564, 94)
+
         for (const x of [62, 107, 152, 792, 837, 882]) {
           c.beginPath()
           c.moveTo(x, 28)
@@ -739,10 +519,23 @@ function forest(scene, i, quality) {
     dark = phong(0x272e3a),
     red = phong([0xd23814, 0xffdb60, 0x7e39ea, 0x4298b1, 0x922914][i % 5]),
     light = basic(night ? 0x59eaff : 0xffe8a7)
+  const [theme, hue] = routes[i]
+  red.color.set(hue)
   const bridge = kind === 'bridge',
     rise = bridge ? 80 : Math.round((len * (0.27 + ((i * 5) % 11) * 0.03)) / 4) * 4,
-    span = bridge ? 1300 : 160 + 80 * (i % 5)
+    span = bridge ? 1300 : theme === 'truss' ? 784 : 0
   const roadMat = asphalt(night, quality)
+  roadMat.color.set(
+    kind === 'rock'
+      ? 0xffd4ad
+      : sky === 3
+        ? 0xd6e8ff
+        : night
+          ? 0xbdaee2
+          : kind === 'palm'
+            ? 0xffebd9
+            : 0xffffff,
+  )
   ribbon(scene, roadMat, i, -8.5, 8.5, 0)
   // Inlaid reflective edge paint and a raised, alternating rumble strip.
   const rumble = new T.MeshStandardMaterial({
@@ -751,7 +544,7 @@ function forest(scene, i, quality) {
       surface(128, 512, (c, w, h) => {
         c.fillStyle = '#f3f0da'
         c.fillRect(0, 0, w, h)
-        c.fillStyle = night ? '#22638c' : '#bb3029'
+        c.fillStyle = hue
         for (let y = 0; y < h; y += 128) c.fillRect(0, y, w, 64)
         for (let y = 0; y < h; y += 8) {
           c.fillStyle = '#392c2844'
@@ -762,12 +555,13 @@ function forest(scene, i, quality) {
   })
   const edgeLine = basic(night ? 0xa4c6f2 : 0xf3eee4)
   const water = phong(sky === 2 ? 0x17304e : 0x377991)
-  box(scene, water, 0, -23, -len / 2, 1700, 1, len + 1300)
+  const seaLevel = Math.min(-4, -tracks[i][6] * 1.86 - 1.5)
+  box(scene, water, 0, seaLevel, -len / 2, 1700, 1, len + 1300)
   for (const d of [-1, 1]) {
     const xx = d > 0 ? [7.96, 8.435] : [-8.435, -7.96]
     ribbon(scene, rumble, i, ...xx, 0.018)
     ribbon(scene, edgeLine, i, xx[d > 0 ? 0 : 1] - 0.035, xx[d > 0 ? 0 : 1] + 0.035, 0.022)
-    routeBanner(scene, i, d, night ? '#34d6ff' : '#ffc020')
+    routeBanner(scene, i, d, hue)
     ribbon(scene, stone, i, d * 8.45, d * 8.68, 0, 0.52)
     ribbon(scene, rail, i, d * 8.47, d * 8.47, 0.56, 0.73)
     ribbon(scene, night ? light : rail, i, d * 8.48, d * 8.48, 0.85, 0.92)
@@ -803,14 +597,15 @@ function forest(scene, i, quality) {
     .catch((err) => console.warn('Paddock', err.message))
   const towers = new T.Group()
   const edge = rise + span
-  for (let s = rise + 40; s < edge; s += 160) {
-    for (const d of [-1, 1]) {
-      box(towers, red, ...at(s, d * 9.5, 12), 1.5, 33, 2)
-      for (let b = Math.max(rise, s - 80); b <= Math.min(edge, s + 80); b += 16)
-        bar(towers, rail, at(s, d * 9.6, 28), at(b, d * 9.3), 0.14)
+  if (theme === 'suspension')
+    for (let s = rise + 40; s < edge; s += 160) {
+      for (const d of [-1, 1]) {
+        box(towers, red, ...at(s, d * 9.5, 12), 1.5, 33, 2)
+        for (let b = Math.max(rise, s - 80); b <= Math.min(edge, s + 80); b += 16)
+          bar(towers, rail, at(s, d * 9.6, 28), at(b, d * 9.3), 0.14)
+      }
+      for (const y of [13, 22, 27]) box(towers, red, ...at(s, 0, y), 20, 1.2, 1.5)
     }
-    for (const y of [13, 22, 27]) box(towers, red, ...at(s, 0, y), 20, 1.2, 1.5)
-  }
   for (const s of [0, len]) {
     for (const d of [-1, 1]) box(towers, dark, ...at(s, d * 8, 3), 0.5, 6, 0.5)
     const mat = new T.MeshBasicMaterial({
@@ -821,7 +616,7 @@ function forest(scene, i, quality) {
           c.fillStyle = '#ffc11a'
           c.font = 'italic 900 92px sans-serif'
           c.textAlign = 'center'
-          c.fillText(s ? 'FINISH' : 'APEX RUSH', 512, 98)
+          c.fillText(s ? 'FINISH' : tracks[i][0].toUpperCase(), 512, 98, 590)
           for (let a = 0; a < 32; a++)
             for (let b = 0; b < 4; b++)
               if ((a < 6 || a > 25) && (a + b) % 2) c.fillRect(a * 32, b * 32, 32, 32)
@@ -839,10 +634,16 @@ function forest(scene, i, quality) {
   // Instances share one mesh per material across the route.
   function repeat(model, entries) {
     batch(model)
+    entries.sort((a, b) => a[0] - b[0])
     const o = new T.Object3D()
     for (const piece of model.children) {
-      for (let start = 0; start < entries.length; start += 40) {
-        const group = entries.slice(start, start + 40)
+      // Bound each batch by distance as well as instance count. Otherwise a few
+      // trees in view submit thousands of metres of unseen foliage on mobile.
+      for (let start = 0; start < entries.length;) {
+        let end = start + 1
+        while (end < entries.length && end - start < 60 && entries[end][0] - entries[start][0] < 315) end++
+        const group = entries.slice(start, end)
+        start = end
         const set = new T.InstancedMesh(piece.geometry, piece.material, group.length)
         group.forEach(([s, x, y, scale, angle = 0], idx) => {
           o.position.set(...at(s, x, y))
@@ -851,9 +652,161 @@ function forest(scene, i, quality) {
           o.updateMatrix()
           set.setMatrixAt(idx, o.matrix)
         })
+        set.computeBoundingSphere()
         scene.add(set)
       }
     }
+  }
+  // Place the features in bounded groups, using the same mesh for every instance.
+  const landmark = new T.Group(),
+    entries = []
+  const lacquer = phong(theme === 'torii' ? 0xc93117 : theme === 'temple' ? 0x7c4e36 : 0x584033)
+  const beacon = basic(hue)
+  const steel = phong(0x65798a)
+  const canvas = phong(0xf6f4dc)
+  if (theme === 'torii' || theme === 'temple' || theme === 'lantern') {
+    if (theme === 'lantern') {
+      for (let d of [-1, 1]) box(landmark, dark, d * 9, 4.5, 0, 0.2, 9, 0.2)
+      box(landmark, dark, 0, 9, 0, 18, 0.1, 0.1)
+      for (let j = -4; j <= 4; j++) {
+        const y = 7.1 + 0.05 * j * j
+        box(landmark, dark, j * 1.85, (9 + y) / 2, 0, 0.04, 9 - y, 0.04)
+        mesh(landmark, new T.SphereGeometry(0.58, 10, 8), beacon, j * 1.85, y).scale.y = 1.36
+        box(landmark, light, j * 1.85, y - 0.7, 0, 0.48, 0.14, 0.48)
+      }
+    } else {
+      for (const d of [-1, 1]) {
+        mesh(landmark, new T.CylinderGeometry(0.38, 0.55, 10, 14), lacquer, d * 9, 5)
+        box(landmark, dark, d * 9, 0.84, 0, 1.27, 1.68, 1.27)
+        bar(landmark, dark, [d * 7.7, 10, 0], [d * 12.5, 10.94, 0], 0.86, 1.15)
+        if (theme === 'temple')
+          for (let j = 0; j < 5; j++)
+            box(landmark, stone, d * (10 + j * 0.23), 6 + j * 0.77, 0, 3.3 - j * 0.38, 0.72, 3.7 - j * 0.31)
+      }
+      box(landmark, lacquer, 0, 7.55, 0, 21, 0.54, 0.57)
+      box(landmark, lacquer, 0, 9.47, 0, 22, 0.87, 1.1)
+      box(landmark, dark, 0, 10, 0, 16, 0.74, 1.1)
+      box(landmark, lacquer, 0, 8.52, 0, 1.1, 1.5, 0.51)
+    }
+    for (let s = 60; s < len; s += theme === 'lantern' ? 181 : 470)
+      for (let n = 0; n < (theme === 'torii' ? 5 : 1); n++) entries.push([s + n * 14, 0, 0, 1])
+  } else if (theme === 'arches') {
+    const sandstone = phong(kind === 'lava' ? 0x423f40 : i === 4 ? 0xcc663b : 0xb9774c)
+    for (const d of [-1, 1])
+      for (let j = 0; j < 11; j++) {
+        const a = (j * PI) / 20,
+          x = Math.cos(a) * 16,
+          y = Math.sin(a) * 16
+        const rock = mesh(landmark, new T.DodecahedronGeometry(1, 1), sandstone, d * x, y, 0)
+        rock.scale.set(4.2 - j * 0.17 + seed(j), 4.1, 4.6 + seed(j) * 3)
+        rock.rotation.z = d * a
+      }
+    for (let s = 89; s < len; s += i === 19 ? 470 : 790) entries.push([s, 0, 0, 1 + seed(s) * 0.26])
+  } else if (theme === 'marina') {
+    for (const d of [-1, 1]) {
+      const sail = new T.BufferGeometry()
+      sail.setAttribute(
+        'position',
+        new T.Float32BufferAttribute([d * 0.22, 1, 0, d * 6, 1.6, 0, d * 0.15, 18 + d * 3, 0], 3),
+      )
+      sail.computeVertexNormals()
+      mesh(landmark, sail, d < 0 ? canvas : beacon)
+    }
+    mesh(landmark, new T.CylinderGeometry(0.073, 0.16, 22, 7), steel, 0, 10)
+    mesh(landmark, new T.SphereGeometry(1, 16, 6), canvas, 0, 0).scale.set(10, 1.65, 3)
+    for (let s = 94; s < len; s += 119)
+      entries.push([
+        s,
+        62 + seed(s) * 83,
+        seaLevel + 0.15 - height(i, s),
+        1 + seed(s + 7) * 1.33,
+        seed(s) * PI,
+      ])
+  } else if (theme === 'wind') {
+    mesh(landmark, new T.CylinderGeometry(0.63, 1.58, 46, 10), canvas, 0, 20)
+    mesh(landmark, new T.SphereGeometry(1.78, 12, 7), steel, 0, 43)
+    for (let j = 0; j < 3; j++) {
+      const a = (j * PI * 2) / 3 + 0.57
+      const blade = mesh(
+        landmark,
+        new T.CylinderGeometry(0.14, 0.93, 22, 6),
+        canvas,
+        -11 * Math.sin(a),
+        43 + 11 * Math.cos(a),
+        0.98,
+      )
+      blade.rotation.z = a
+    }
+    for (let s = 70; s < len; s += 126)
+      entries.push([s, (s % 4 ? 1 : -1) * (49 + seed(s) * 35), -2, 0.81 + seed(s + 2) * 0.53, 0.36])
+  } else if (theme === 'balloons') {
+    for (let j = 0; j < 12; j++) {
+      const slice = mesh(
+        landmark,
+        new T.SphereGeometry(10, 3, 12, (j * PI) / 6, PI / 6),
+        j % 2 ? canvas : red,
+      )
+      slice.scale.y = 1.28
+    }
+    for (let d of [-1, 1]) bar(landmark, dark, [d * 4, -10, 0], [d, -16, 0], 0.13)
+    box(landmark, lacquer, 0, -16, 0, 3.5, 3, 3.5)
+    for (let s = 115; s < len; s += 159)
+      entries.push([s, (seed(s) - 0.5) * 180, 51 + seed(s + 1) * 40, 0.64 + seed(s + 2), seed(s) * PI])
+  } else if (theme === 'castle' || theme === 'lodge') {
+    for (let d of [-1, 1]) {
+      const x = d * (theme === 'lodge' ? 24 : 11.5)
+      if (theme === 'lodge') {
+        box(landmark, lacquer, x, 3, 0, 11, 10, 11)
+        for (let side of [-1, 1])
+          box(landmark, i === 23 ? canvas : dark, x + side * 3, 10, 0, 8, 0.7, 12).rotation.z = -side * 0.64
+        for (let j = -1; j <= 1; j++) box(landmark, light, x + j * 3, 6, 5.6, 1.4, 2, 0.1)
+      } else {
+        const mat = i === 22 ? phong(0xc3804e) : stone
+        box(landmark, mat, x, 10, 0, 5.6, 28, 6)
+        mesh(landmark, new T.ConeGeometry(4.55, 8, 4), dark, x, 28).rotation.y = PI / 4
+        for (let y = 3; y < 23; y += 4)
+          for (let t of [-1, 1]) box(landmark, steel, x + t, y, 3.06, 0.75, 2.1, 0.14)
+      }
+    }
+    if (theme === 'castle') box(landmark, red, 0, 15, 0, 19, 2.5, 4)
+    for (let s = 78; s < len; s += i === 21 ? 610 : 287) entries.push([s, 0, 0, 1])
+  } else if (theme === 'skyline') {
+    const twin = i === 35
+    for (const d of twin ? [-1, 1] : [1]) {
+      for (let j = 0; j < 10; j++) {
+        const x = d * (twin ? 11 : 0),
+          rad = (11 - j) * 0.67
+        mesh(landmark, new T.CylinderGeometry(rad, rad + 0.29, 10, 12), steel, x, 5 + j * 10)
+        for (let y = 1; y <= 3; y++)
+          mesh(landmark, new T.CylinderGeometry(rad + 0.34, rad + 0.34, 0.28, 12), beacon, x, y * 3 + j * 10)
+      }
+      mesh(landmark, new T.ConeGeometry(1.32, 25, 8), rail, d * (twin ? 11 : 0), 112)
+    }
+    if (twin) box(landmark, rail, 0, 46, 0, 23, 4, 5)
+    for (let s = 180; s < len; s += 526)
+      entries.push([s, (seed(s) < 0.5 ? -1 : 1) * 45, -4, 0.75 + seed(s) * 0.55, 0])
+  }
+  if (entries.length) repeat(landmark, entries)
+  if (theme === 'gallery' || theme === 'truss') {
+    const roof = new T.Group(),
+      arches = []
+    for (const d of [-1, 1]) {
+      box(roof, steel, d * 9.5, 4.5, 0, 0.78, 9, 1)
+      bar(roof, steel, [d * 9.5, 6, 0], [d * 6.5, 9, 0], 0.56)
+      box(roof, beacon, d * 8.96, 4.8, 0.55, 0.17, 6, 0.19)
+    }
+    box(roof, steel, 0, 9, 0, 19.9, 0.7, 1)
+    if (theme === 'gallery') {
+      box(roof, dark, 0, 9.67, 0, 24, 0.85, 11)
+      box(roof, light, 0, 8.57, 0, 10, 0.12, 0.37)
+    }
+    for (
+      let s = theme === 'gallery' ? 72 : rise + 16;
+      s < (theme === 'gallery' ? len - 138 : edge - 110);
+      s += theme === 'gallery' ? 850 : 132
+    )
+      for (let j = 0; j < 13; j++) arches.push([s + j * 9, 0, 0, 1])
+    repeat(roof, arches)
   }
   const lamp = new T.Group(),
     lamps = [],
@@ -905,10 +858,10 @@ function forest(scene, i, quality) {
     }
     repeat(sign, entries)
   }
-  if (night || i === 7 || i === 13) {
+  if (theme === 'neon') {
     const arch = new T.Group(),
       frames = []
-    const accent = basic(i === 2 ? 0xff249e : 0xffc343)
+    const accent = basic(hue)
     for (const d of [-1, 1]) {
       box(arch, dark, d * 9.1, 4.8, 0, 0.62, 10, 0.62)
       bar(arch, accent, [d * 8.78, 0.55, 0.36], [d * 8.78, 9.3, 0.36], 0.18)
@@ -1233,7 +1186,7 @@ function tailFx(car, p, night) {
   }
 }
 export function world(parent, r, player, settings) {
-  const { scene, camera, env, sun, resize, close } = setup(parent)
+  const { scene, camera, sun, resize, close } = setup(parent)
   const adaptive = settings.res === 90
   const compact =
     adaptive || settings.res < 100 || ((window.ApexLAN || navigator.maxTouchPoints) && settings.res === 100)
@@ -1281,7 +1234,13 @@ export function world(parent, r, player, settings) {
     sun.color.set(0xe3f0ff)
     sun.intensity = 2.85
   }
-  forest(scene, i, compact ? 75 : settings.res)
+  const staticWorld = new T.Group()
+  scene.add(staticWorld)
+  forest(staticWorld, i, compact ? 75 : settings.res)
+  staticWorld.traverse((o) => {
+    o.updateMatrix()
+    o.matrixAutoUpdate = false
+  })
   trackShadows(scene, sun, compact ? 75 : settings.res)
   const smoke = driftSmoke(scene)
 
@@ -1300,7 +1259,7 @@ export function world(parent, r, player, settings) {
     // generating an entire vehicle for every 95 m of road.
     const key = p.id + '-' + p.paint
     const source = p.traffic && trafficModels.get(key)
-    let car = source ? source.clone() : vehicle(p, env, p === player)
+    let car = source ? source.clone() : vehicle(p, p === player)
     if (p.traffic && !source) trafficModels.set(key, car)
     if (p === player) {
       const brake = basic(0xe71021)
@@ -1339,7 +1298,7 @@ export function world(parent, r, player, settings) {
     scene.add(car)
   }
   const lights = [5, 24, 25, 26].includes(player.id) ? null : tailFx(vehicles.get(player), player, night)
-  const { dash, draw: dashboard } = cabin(player)
+  const { dash, draw: dashboard } = cabin(player, i)
   const driver = profile(player.id)
   camera.add(dash)
   scene.add(camera)
@@ -1353,8 +1312,7 @@ export function world(parent, r, player, settings) {
   update()
   const pass = settings.blur && !compact ? motion() : null
   window.addEventListener('resize', update)
-  function draw(pov, clock, braking, audio = {}, orbit = 0) {
-    if (orbit) pov = 0
+  function draw(pov, clock, braking, audio = {}, orbit = 0, remainder = 0) {
     lights?.(braking, audio.flash || 0, clock)
     vehicles.get(player).userData.brake.color.set(braking ? 0xffdfd9 : 0xb80012)
     if (lastDraw && clock - lastDraw > Math.max(65, 1500 / settings.fps)) slowFrames++
@@ -1373,22 +1331,28 @@ export function world(parent, r, player, settings) {
     const delta = lastDraw ? Math.min(0.12, (clock - lastDraw) / 1000) : 0
     lastDraw = clock
     const p = player,
-      s = p.s
+      s = p.s + p.v * remainder
+    const internal = pov === 2 || pov === 3
     const slope = (road(i, s + 3) - road(i, s - 3)) / 6
     for (const [v, car] of vehicles) {
       const ahead = (v.s - s) * (pov === 4 ? -1 : 1)
       // Keep cars behind the chase camera from obscuring the player's car.
       car.visible =
-        (orbit ? Math.abs(ahead) < 250 : ahead < 330 && ahead > -2.8) &&
+        (Math.abs(orbit) > 0.25
+          ? Math.abs(ahead) < (compact ? 165 : 260)
+          : ahead < (compact ? 195 : 330) && ahead > -2.8) &&
+        !(v !== p && !v.traffic && r.opt.ghost && Math.abs(ahead) < 4.75 && Math.abs(v.x - p.x) < 2.2) &&
         !v.left &&
-        (v !== p || ![2, 3].includes(pov))
+        (v !== p || !internal)
       if (car.userData.tag) car.userData.tag.visible = ahead > 1 && ahead < 72
       if (!car.visible && v !== player) continue
       if (car.userData.wheels)
         for (const wheel of car.userData.wheels)
           wheel.rotation.x -= (v.v * delta) / (car.userData.radius || 0.38)
       if (car.userData.tail && v === p) car.userData.tail.color.set(v.light).multiplyScalar(braking ? 7 : 1.8)
-      car.position.set(road(i, v.s) + v.x, height(i, v.s) + 0.025, -v.s)
+      // Draw the exact substep pose. At 400 km/h 10ms would otherwise be a 1.1m jump.
+      const distance = v.s + v.v * remainder
+      car.position.set(road(i, distance) + v.x + v.vx * remainder, height(i, distance) + 0.025, -distance)
       car.rotation.set(
         Math.atan((height(i, v.s + 2) - height(i, v.s - 2)) / 4),
         -Math.atan((road(i, v.s + 2) - road(i, v.s - 2)) / 4 + v.vx * 0.012) - (v.slip || 0) - (v.spin || 0),
@@ -1416,29 +1380,36 @@ export function world(parent, r, player, settings) {
       [-1.55, 0.93, 32],
       [-7, 2.75, -3],
     ][pov]
-    const side = road(i, s) + p.x,
-      y = height(i, s),
+    const side = lead.position.x,
       bounce = p.hit > 0.15 ? Math.sin(clock * 0.11) * 0.05 : 0
-    camera.position.set(
-      side - back * slope - p.slip * 1.53,
-      y + up + (height(i, s - back) - y) + bounce,
-      -s + back,
-    )
-    camera.lookAt(side + look * slope, height(i, s + look) + 0.52, -s - look)
-    if (orbit) {
-      const a = orbit - Math.atan(slope),
-        radius = 6.45
-      camera.position.set(side + Math.sin(a) * radius, y + 2.15, -s + Math.cos(a) * radius)
-      camera.lookAt(side, y + 0.87, -s)
-    }
+    // Rotate the ordinary chase boom and its focal point together. With zero
+    // swivel this is exactly the selected POV, including its height on a hill.
+    const sin = Math.sin(orbit),
+      cos = Math.cos(orbit)
+    const boomX = -back * slope - p.slip * 1.53
+    const bx = internal ? boomX : boomX * cos + back * sin
+    const bz = internal ? back : back * cos - boomX * sin
+    camera.position.set(side + bx, up + height(i, s - bz) + bounce, -s + bz)
+    const toward = internal ? look - back : look
+    const focusZ = toward * (cos + slope * sin)
+    const focusX = toward * (slope * cos - sin)
+    const dz = internal ? focusZ - back : focusZ
+    camera.lookAt(side + (internal ? boomX : 0) + focusX, height(i, s + dz) + 0.52, -s - dz)
+    // Keep the dashboard in the car while the driver looks to either side.
+    dash.rotation.y = -orbit
     if (pov !== 2 && pov !== 4) camera.rotateZ(-p.slip * 0.058)
-    camera.fov = (pov === 2 ? 78 : 56) + p.v * 0.133 + Math.abs(p.slip) * 6 + (camera.aspect < 1 ? 18 : 0)
+    const targetFov =
+      (pov === 2 ? 72 : 56) +
+      p.v * (pov === 2 ? 0.065 : 0.126) +
+      Math.abs(p.slip) * 6 +
+      (camera.aspect < 1 ? 18 : 0)
+    camera.fov = delta ? T.MathUtils.damp(camera.fov, targetFov, 9, delta) : targetFov
     camera.updateProjectionMatrix()
     dash.visible = pov === 2
     if (dash.visible) dashboard(clock, p.v, audio, p.vx)
     bg.offset.set(
       (1 - bg.repeat.x) * 0.5 + slope * 0.34 - orbit / Math.PI,
-      -0.12 - ((height(i, s + look) - height(i, s)) / look) * 0.62,
+      -0.12 - ((height(i, s + dz) - height(i, s)) / Math.abs(look)) * 0.62,
     )
     if (pass && scale >= 0.75) pass.draw(scene, camera, p.v)
     else renderer.render(scene, camera)

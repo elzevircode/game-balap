@@ -34,7 +34,8 @@ function impact(a, b, side) {
   ])
     if (!p.traffic) {
       p.vx = clamp(body.velocity.x, -13, 13)
-      p.v = Math.max(0, body.velocity.z)
+      // Resolve the lateral impulse now, spread longitudinal scrub over the next frames.
+      if (p.hit <= 0) p.scrub = Math.min(8, (p.scrub || 0) + Math.max(0, p.v - body.velocity.z) * 0.3)
     }
 }
 // World coordinates are metres. s is distance along the road, x is lane offset.
@@ -147,20 +148,74 @@ export const tracks = [
   ['Petronas Nights', 'Kuala Lumpur', 3540, 2, 0x31304c, 'city', 4, 1.42],
 ]
 export const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
+// Each route has a landmark family, road-edge colour, corner sequence and
+// elevation trend. Stations use C2 interpolation, avoiding seams at high speed.
+export const routes = [
+  ['gallery', '#da4731', [0, 3, -2, 4, -4, 2, -3, 1], 1],
+  ['marina', '#28dfcf', [0, -3, -3, 1, 1, 3, 0], 0],
+  ['neon', '#ff368a', [0, 0, 4, 0, -3, 2, -1, -4, 0], 0],
+  ['gallery', '#48bdea', [0, -2, 4, -3, 2, -4, 1, 4, -3, 1], -1],
+  ['arches', '#ff813b', [0, 4, -3, 0, 3, -4, 2, 1], 1],
+  ['temple', '#ffb220', [0, 2, -3, 3, -2, -2, 4, -1], 0],
+  ['suspension', '#eb4c27', [0, -1, 0, 0, 1, -4, 3, 0], 0],
+  ['skyline', '#ffd55c', [0, 0, 3, 1, -3, -3, 0, 0, 4, 0], 0],
+  ['wind', '#c992f0', [0, 2, -1, 4, 1, -3, 2, -3, 0], 1],
+  ['truss', '#49d2e9', [0, -3, 3, -4, 4, -2, 0, 4, -3, 3, 0], -1],
+  ['marina', '#36a3df', [0, 2, -4, 3, -4, 2, 1], -1],
+  ['torii', '#f16887', [0, -4, 2, 0, -2, 4, 1, -3], 0],
+  ['arches', '#ff5520', [0, 4, 1, -4, 2, 0, 3, -3, 4, -2, 4], 1],
+  ['marina', '#e03748', [0, 3, -2, 2, -4, 3, 3, -3, 2, 0], 0],
+  ['gallery', '#9acf73', [0, -4, 3, -2, 3, 0, -4, 2, -4, 3, -1], 1],
+  ['lantern', '#ff533a', [0, -1, 0, 4, 1, -3, 3, -4, 0, 2], 0],
+  ['lodge', '#e66032', [0, 4, -2, 1, -2, -3, 3, -4, 4, -1, 3, -3, 0], 1],
+  ['marina', '#fbb257', [0, 1, 1, -3, -1, 4, 1, 0], 0],
+  ['truss', '#4bd4ff', [0, 3, 0, -3, 4, -2, -2, 4, -3, 0], 0],
+  ['arches', '#f09349', [0, -4, 1, -3, 4, 0, -2, 2, 4, -3, 4, 2], 0],
+  ['temple', '#83e6b6', [0, -3, 4, -1, 4, -3, 0, 4, -4, 2, -3, 1], 1],
+  ['castle', '#339fd3', [0, 1, -1, 0, 1, 3, 1, -4, 0], 0],
+  ['castle', '#e9a558', [0, -4, 2, -4, 3, 0, 4, 0, -1, 2], 0],
+  ['lodge', '#54efc1', [0, 1, 3, -4, 1, -2, 4, 1, -4, 3, -1, 4], 0],
+  ['wind', '#ccd77a', [0, 3, -3, 2, -2, 4, -4, 3, -2, 3, -4, 0, 3], 1],
+  ['neon', '#ae62fa', [0, 3, -4, 3, 0, 4, -2, 0, 2], 0],
+  ['marina', '#f5d346', [0, 4, -4, 2, -3, 0, 3, -4, 1, 1, -2], -1],
+  ['wind', '#64b8b1', [0, 1, -4, 2, 3, -3, 4, -3, 3, -4, 2, 3, -1, 3], -1],
+  ['skyline', '#e45156', [0, 0, -3, 3, -1, -2, 2], 0],
+  ['balloons', '#e88c3f', [0, -1, 4, -3, 3, 0, -3, 4, -4, 2, -1, 1], 1],
+  ['skyline', '#ff612a', [0, -4, 3, 1, -2, 4, -3, 1, -4, 2, 0], 0],
+  ['truss', '#44c8c3', [0, 3, -4, 1, -2, 4, 0, 2, -4, 4, -3, 4, -3], -1],
+  ['balloons', '#e6cf91', [0, -3, -3, 0, 4, 1, -2, -4, 1, 1], 0],
+  ['marina', '#3b9bd1', [0, 1, -2, 4, -3, 1, 2, -1], 0],
+  ['gallery', '#84d7ff', [0, -3, 4, -4, 1, -3, 1, 4, -4, 3, -4, 3, 0], -1],
+  ['skyline', '#4de5cf', [0, 1, -4, 2, -3, 4, -1, -3, 2, -4, 2, 0], 0],
+]
+function station(i, s) {
+  const shape = routes[i][2]
+  const t = clamp(s / tracks[i][2], 0, 1) * (shape.length - 1)
+  const n = Math.min(shape.length - 2, Math.floor(t)),
+    f = t - n
+  return shape[n] + (shape[n + 1] - shape[n]) * f * f * f * (10 + f * (-15 + f * 6))
+}
 export function road(i, s) {
   const f =
     [1, 0.81, 1.12, 0.94, 0.86, 1.18, 0.7, 0.85, 1.21, 1, 0.97, 1.1, 0.94, 1.13, 1.04][i] ??
     0.79 + ((i * 13) % 42) / 100
   return (
+    station(i, s) * 8.8 +
     tracks[i][7] *
-    (Math.sin((s / 139) * f) * 31 +
-      Math.sin(s / 69 + i) * 9 +
-      Math.cos(s / (230 + 7 * i) + i) * 44 +
-      Math.sin(s / (41 + i) + i * 2) * 3)
+      0.74 *
+      (Math.sin((s / 139) * f) * 31 +
+        Math.sin(s / 69 + i) * 9 +
+        Math.cos(s / (230 + 7 * i) + i) * 44 +
+        Math.sin(s / (41 + i) + i * 2) * 3)
   )
 }
 export function height(i, s) {
-  return tracks[i][6] * (Math.sin(s / 108 + i) + 0.42 * Math.cos(s / 61))
+  return (
+    tracks[i][6] *
+    (0.85 * Math.sin(s / (99 + (i % 7) * 5) + i) +
+      0.32 * Math.cos(s / 61) +
+      routes[i][3] * (s / tracks[i][2] - 0.5) * 1.38)
+  )
 }
 export function curve(i, s) {
   return (road(i, s + 10) - 2 * road(i, s) + road(i, s - 10)) / 100
@@ -191,6 +246,7 @@ export function initRace(opt, people) {
     driftMeters: 0,
     top: 0,
     hit: 0,
+    scrub: 0,
     finish: 0,
   }))
   if (opt.traffic)
@@ -209,6 +265,11 @@ export function initRace(opt, people) {
   return { opt, list, t: -5, length: tracks[opt.track][2], end: false }
 }
 export function single(opt, me) {
+  if (opt.practice) {
+    const race = initRace({ ...opt, traffic: false }, [me])
+    race.list[0].x = 0
+    return race
+  }
   const used = new Set([me.paint])
   return initRace(opt, [
     me,
@@ -240,7 +301,13 @@ function plan(p, list, opt, time) {
   const apex = clamp(bend * 710, -4.9, 4.9)
   const line = apex * skill + (1 - skill) * Math.sin(p.s / 167 + p.ai * 9) * 5
   const nearby = list.filter(
-    (q) => q !== p && !q.left && !q.finish && q.s - p.s >= -10 && q.s - p.s < 20 + p.v * 1.3,
+    (q) =>
+      q !== p &&
+      (!opt.ghost || q.traffic) &&
+      !q.left &&
+      !q.finish &&
+      q.s - p.s >= -10 &&
+      q.s - p.s < 20 + p.v * 1.3,
   )
   let best = Infinity
   for (const lane of [-6, -3, 0, 3, 6]) {
@@ -296,6 +363,11 @@ export function drive(p, input, opt, dt) {
     0,
     vmax,
   )
+  if (p.scrub > 0) {
+    const loss = p.scrub * -Math.expm1(-dt * 3.1)
+    p.v = Math.max(0, p.v - loss)
+    p.scrub = p.scrub - loss < 0.01 ? 0 : p.scrub - loss
+  }
   const grip = Math.min(1, p.v * 0.21)
   const sliding = input.drift && p.v > 11 && !p.ai
   // A sustained power slide winds up a full spin. Momentum carries the car
@@ -334,7 +406,7 @@ export function drive(p, input, opt, dt) {
   p.s = body.position.z
   if (Math.abs(p.x) > 7.35) {
     if (p.v > 15 && p.hit <= 0) {
-      p.v *= 0.74
+      p.scrub = Math.min(8, (p.scrub || 0) + Math.abs(p.vx) * 0.36 + 0.55)
       p.hit = 0.38
     }
     p.x = Math.sign(p.x) * 7.3
@@ -344,6 +416,7 @@ export function drive(p, input, opt, dt) {
 }
 export function tick(r, controls, dt) {
   if (r.end) return
+  dt = Math.min(dt, (r.opt.limit ?? Infinity) - r.t)
   r.t += dt
   if (r.t < 0) return
   for (const p of r.list) {
@@ -371,6 +444,7 @@ export function tick(r, controls, dt) {
         a.finish ||
         b.finish ||
         (a.traffic && b.traffic) ||
+        (r.opt.ghost && !a.traffic && !b.traffic) ||
         Math.abs(a.x - b.x) >= 2 ||
         Math.abs(a.s - b.s) >= 4.45
       )
@@ -379,14 +453,16 @@ export function tick(r, controls, dt) {
       if (a.traffic && b.v < a.v) continue
       if (b.s - a.s > 2.8) {
         if (a.v > b.v) {
-          const approach = a.v - b.v
           impact(a, b, false)
-          // Crumple loss limits the speed transferred by a rear-end shunt.
-          if (!a.traffic) a.v = Math.max(0, Math.min(a.v, b.v, a.v - approach * 0.28))
-          if (!b.traffic) b.v = Math.max(0, b.v - approach * 0.29)
+          // Deflect the trailing car toward the nearest open side, even on a dead-centre hit.
+          // Do not teleport it backwards or repeatedly drain speed against a slower obstacle.
+          const dir = Math.abs(b.x) > 5.25 ? -Math.sign(b.x) : a.x < b.x ? -1 : 1
+          if (!a.traffic) {
+            a.vx = dir * Math.max(6, Math.abs(a.vx))
+            a.x = clamp(a.x + dir * Math.min(0.88, (a.v - b.v) * dt), -7.35, 7.35)
+          }
         }
-        if (!a.traffic) a.s = b.s - 4.46
-        else b.s = a.s + 4.46
+        if (!a.traffic && !b.traffic && Math.abs(a.x - b.x) < 1.7) a.s = Math.max(a.s - a.v * dt, b.s - 4.45)
       } else {
         impact(a, b, true)
         const dir = a.x > b.x ? 1 : -1
@@ -399,16 +475,15 @@ export function tick(r, controls, dt) {
       }
       if (!a.traffic && a.hit <= 0) {
         a.hit = 0.32
-        a.v *= 0.91
+        a.scrub = Math.min(8, a.scrub + a.v * 0.014)
       }
       if (!b.traffic && b.hit <= 0) {
         b.hit = 0.32
-        b.v *= 0.91
+        b.scrub = Math.min(8, b.scrub + b.v * 0.014)
       }
     }
   const racers = r.list.filter((p) => !p.traffic)
-  if (racers.some((p) => p.finish) && !r.cutoff) r.cutoff = r.t + 12
-  r.end = r.t >= r.opt.limit || r.t >= r.cutoff || racers.every((p) => p.finish || p.left || p.ai)
+  r.end = r.t >= r.opt.limit || racers.every((p) => p.finish || p.left || p.ai)
 }
 export const ranks = (r) =>
   r.list

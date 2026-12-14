@@ -131,15 +131,15 @@ function canopy(g, p, paint, glass, trim, seat) {
     for (let k = 0; k <= 10; k++) {
       const u = from + ((to - from) * k) / 10
       const [x, y, depth] = point(u, 1)
-      rows.push([
-        [x, y, depth],
-        [x * 0.946, y + 0.027, depth],
-        [x * 0.73, y + 0.043, depth],
-        [0, y + 0.059, depth],
-        [-x * 0.73, y + 0.043, depth],
-        [-x * 0.946, y + 0.027, depth],
-        [-x, y, depth],
-      ])
+      const bow =
+        mat === glass ? (from === a ? -1 : 1) * Math.sin((k * pi) / 10) * (p.upright ? 0.034 : 0.115) : 0
+      rows.push(
+        Array.from({ length: 17 }, (_, j) => {
+          const q = 1 - j / 8
+          const crown = Math.sqrt(1 - q * q)
+          return [x * q, y + 0.057 * crown, depth + bow * (1 - q * q)]
+        }),
+      )
     }
     panel(g, mat, rows)
   }
@@ -149,8 +149,8 @@ function canopy(g, p, paint, glass, trim, seat) {
       return [x * sign, y, z]
     }
     const rows = []
-    for (let j = 0; j <= 30; j++) {
-      const u = a + ((d - a) * j) / 30
+    for (let j = 0; j <= 54; j++) {
+      const u = a + ((d - a) * j) / 54
       rows.push([pt(u, 0), pt(u, 0.52), pt(u, 1)])
     }
     panel(g, glass, rows)
@@ -272,12 +272,13 @@ function fascias(g, p, paint, trim, black, rim, tail, beam, high, alloy) {
     circle(g, rim, 0, level - 0.037, -e - 0.109, 0.127, 0.008).scale.x = front * 4
   }
   const bodyColor = [2, 3, 22, 28, 29].includes(id) ? paint : trim
-  box(g, bodyColor, 0, y, e + 0.016, w * 1.92, 0.196, 0.04)
+  mesh(g, new T.BoxGeometry(w * 1.92, 0.196, 0.04, 22, 4), bodyColor, 0, y, e + 0.016)
   if (![3, 22, 28].includes(id))
     rounded(black, 0, level - 0.046, -e - 0.006, front * 1.779, exotic ? 0.159 : 0.196, 0.055, 0.026)
-  box(g, trim, 0, 0.207, -e - 0.068, front * 1.98, 0.057, 0.132)
-  box(g, black, 0, 0.255, e + 0.025, w * 1.86, 0.193, 0.082)
-  if (lights === 'bar' || lights === 'arc') box(g, tail, 0, y + 0.012, e + 0.051, w * 1.736, 0.029, 0.016)
+  mesh(g, new T.BoxGeometry(front * 1.98, 0.052, 0.132, 22), trim, 0, 0.171, -e - 0.068)
+  mesh(g, new T.BoxGeometry(w * 1.86, 0.193, 0.082, 22), black, 0, 0.255, e + 0.025)
+  if (lights === 'bar' || lights === 'arc')
+    mesh(g, new T.BoxGeometry(w * 1.736, 0.029, 0.016, 22), tail, 0, y + 0.012, e + 0.051)
   if (id === 1) {
     ellipsoid(g, black, 0, 0.389, -e - 0.06, 0.17, 0.222, 0.06)
     circle(g, rim, 0, 0.389, -e - 0.116, 0.17, 0.016).scale.y = 1.22
@@ -340,27 +341,31 @@ function fascias(g, p, paint, trim, black, rim, tail, beam, high, alloy) {
       }
     } else {
       const q = d * front
-      const angle = exotic ? 0.126 : angular ? 0.012 : 0.074
-      bar(g, trim, [q * 0.418, level, -e - 0.022], [q * 0.961, level + angle, -e + 0.063], 0.146, 0.127)
-      bar(
-        g,
-        beam,
-        [q * 0.445, level - 0.01, -e - 0.106],
-        [q * 0.932, level + angle, -e - 0.028],
-        0.031,
-        0.031,
-      )
-      for (let k = 0; k < 3; k++)
-        box(
-          g,
-          beam,
-          q * (0.596 + 0.101 * k),
-          level + 0.012 + angle * (0.26 + k * 0.198),
-          -e - 0.086 + 0.012 * k,
-          0.048,
-          0.04,
-          0.028,
-        )
+      const rake = angular ? 0.034 : exotic ? 0.122 + (id % 3) * 0.018 : 0.08
+      const strip = [],
+        edge = [],
+        lower = []
+      for (let k = 0; k <= 14; k++) {
+        const u = k / 14
+        const x = q * (0.393 + u * 0.594)
+        const h = level + rake * u ** 1.42
+        const z = -e - 0.059 + 0.096 * u * u
+        const half = (angular ? 0.061 : 0.046) * (0.46 + Math.sin(Math.PI * u) * 0.66)
+        strip.push([
+          [x, h - half, z],
+          [x, h, z - 0.009],
+          [x, h + half, z],
+        ])
+        edge.push([x, h - half + 0.009, z - 0.011])
+        lower.push([x, h + half, z])
+      }
+      panel(g, trim, strip)
+      tube(g, beam, edge, 0.011)
+      if (id % 3 === 0) tube(g, beam, lower, 0.006)
+      for (let j = 0; j < (id === 1 ? 4 : 2); j++) {
+        const [x, h, z] = strip[4 + j * 2][1]
+        ellipsoid(g, beam, x, h + 0.008, z - 0.007, 0.025, 0.018, 0.014)
+      }
     }
     if (id === 15 || id === 30) {
       box(g, rim, d * 0.137, level - 0.03, -e - 0.051, 0.251, id === 15 ? 0.378 : 0.17, 0.02)
@@ -418,6 +423,38 @@ function fascias(g, p, paint, trim, black, rim, tail, beam, high, alloy) {
     )
   }
 }
+function sculpt(g, p) {
+  // Coordinates in car space keep lamps, glass and bumper trim flush with the body.
+  for (const part of g.children) {
+    if (!part.isMesh) continue
+    const geo = part.geometry
+    part.updateMatrix()
+    geo.applyMatrix4(part.matrix)
+    part.position.setScalar(0)
+    part.quaternion.identity()
+    part.scale.setScalar(1)
+    const xyz = geo.attributes.position
+    for (let j = 0; j < xyz.count; j++) {
+      const x = xyz.getX(j),
+        y = xyz.getY(j),
+        z = xyz.getZ(j)
+      const ext = Math.abs(z) / p.end
+      if (ext < 0.74) continue
+      const u = T.MathUtils.smoothstep(ext, 0.74, 1)
+      const f = Math.min(1, (Math.abs(x) * 2) / p.width)
+      const rounding = p.angular ? 0.126 : p.exotic ? 0.365 : 0.265
+      const lip = z < 0 ? rounding : rounding * 0.62
+      const bend = lip * (0.42 * f * f + 0.58 * f ** 3) + 0.026 * Math.cos(6 * y)
+      xyz.setXYZ(
+        j,
+        x * (1 - 0.036 * u * f),
+        y + u * f * f * (p.exotic ? 0.055 : 0.015),
+        z - Math.sign(z) * u * bend,
+      )
+    }
+    geo.computeVertexNormals()
+  }
+}
 export function coachwork(spec, high = true) {
   const p = profile(spec.id),
     g = new T.Group()
@@ -458,6 +495,7 @@ export function coachwork(spec, high = true) {
   }
   canopy(g, p, paint, glass, trim, black)
   fascias(g, p, paint, trim, black, rim, tail, beam, high, alloy)
+  sculpt(g, p)
   if (spec.wing) {
     const y = p.upright ? p.h + 0.044 : p.tailHeight + (p.id === 21 ? 0.306 : 0.231)
     const z = p.end - 0.2
@@ -473,7 +511,20 @@ export function coachwork(spec, high = true) {
       )
       box(g, paint, d * p.width * 0.471, y, z, 0.037, 0.143, 0.31)
     }
-    box(g, p.id === 21 ? paint : trim, 0, y, z, p.width * 0.936, 0.05, 0.28).rotation.x = -0.124
+    const foil = []
+    for (let j = -16; j <= 16; j++) {
+      const u = j / 16,
+        x = p.width * 0.471 * u,
+        lift = y - 0.044 * (1 - u * u)
+      foil.push([
+        [x, lift - 0.015, z - 0.13],
+        [x, lift + 0.024, z - 0.06],
+        [x, lift + 0.049, z + 0.14],
+        [x, lift + 0.017, z + 0.14],
+        [x, lift - 0.015, z - 0.13],
+      ])
+    }
+    panel(g, p.id === 21 ? paint : trim, foil)
   }
   const shadow = tex(
     surface(128, 256, (c) => {

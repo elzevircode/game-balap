@@ -156,6 +156,7 @@ export function createHub() {
               opt: {
                 equal: quick || !!m.equal,
                 traffic: !quick && !!m.traffic,
+                ghost: !quick && !!m.ghost,
                 limit: [60, 90, 120, 180, 300].includes(m.limit) ? m.limit : 120,
               },
             }
@@ -227,7 +228,6 @@ export function createHub() {
           tell(r, {
             type: 'sync',
             t: g.t,
-            cutoff: g.cutoff,
             spins: g.list.filter((p) => !p.traffic).map((p) => +p.spin.toFixed(3)),
             slides: g.list.filter((p) => !p.traffic).map((p) => +p.slip.toFixed(3)),
             rows: g.list

@@ -115,25 +115,120 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==56 && result==RESULT_OK && data!=null && data.getExtras()!=null){
-            android.graphics.Bitmap bmp=(android.graphics.Bitmap)data.getExtras().get("data");
-            if(bmp!=null){
-                ByteArrayOutputStream stream=new ByteArrayOutputStream();
-                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,stream);
-                String raw=android.util.Base64.encodeToString(stream.toByteArray(),android.util.Base64.NO_WRAP);
-                page.evaluateJavascript("window.qrPhoto?.('data:image/png;base64,"+raw+"')",null);
-            }
-        }
         if(request==55 && image!=null){
             image.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));
             image=null;
         }
     }
+    // Decode the full NV21 luminance plane offline. No camera image is saved,
+    // transmitted or exposed to the WebView. Only the decoded string crosses it.
+    private android.hardware.Camera cameraDevice;
+    private android.widget.FrameLayout finder;
+    private final java.util.concurrent.ExecutorService decoding =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean detecting;
+    private long nextScan;
+
+    private void finishScan(String value){
+        if(cameraDevice!=null){
+            cameraDevice.setPreviewCallback(null);
+            cameraDevice.release();
+            cameraDevice=null;
+        }
+        if(finder!=null){
+            ((android.view.ViewGroup)finder.getParent()).removeView(finder);
+            finder=null;
+        }
+        if(value!=null && !isDestroyed()){
+            page.evaluateJavascript("window.qrResult?.("+JSONObject.quote(value)+")",null);
+        }
+    }
+    private void beginScan(){
+        if(finder!=null || isDestroyed() || isFinishing())return;
+        if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA},57);
+            return;
+        }
+        finder=new android.widget.FrameLayout(this);
+        finder.setBackgroundColor(0xff090d12);
+        android.view.TextureView preview=new android.view.TextureView(this);
+        finder.addView(preview);
+        android.widget.Button close=new android.widget.Button(this);
+        close.setText("Tutup  ×    •    Arahkan kamera ke QR room");
+        close.setOnClickListener(v->finishScan(null));
+        finder.addView(close,new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP|android.view.Gravity.CENTER_HORIZONTAL));
+        addContentView(finder,new android.view.ViewGroup.LayoutParams(-1,-1));
+        preview.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener(){
+            public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture t){}
+            public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture t,int w,int h){}
+            public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture t){return true;}
+            public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture texture,int width,int height){
+                if(finder==null)return;
+                try {
+                    android.hardware.Camera.CameraInfo info=new android.hardware.Camera.CameraInfo();
+                    int id=0;
+                    for(int n=0;n<android.hardware.Camera.getNumberOfCameras();n++){
+                        android.hardware.Camera.getCameraInfo(n,info);
+                        if(info.facing==android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK){id=n;break;}
+                    }
+                    android.hardware.Camera.getCameraInfo(id,info);
+                    android.hardware.Camera cam=android.hardware.Camera.open(id);
+                    cameraDevice=cam;
+                    cam.setDisplayOrientation((info.orientation-getWindowManager().getDefaultDisplay().getRotation()*90+360)%360);
+                    android.hardware.Camera.Parameters params=cam.getParameters();
+                    android.hardware.Camera.Size best=Collections.min(params.getSupportedPreviewSizes(),
+                        (a,b)->Integer.compare(Math.abs(a.width-1280)+Math.abs(a.height-720),Math.abs(b.width-1280)+Math.abs(b.height-720)));
+                    params.setPreviewSize(best.width,best.height);
+                    params.setPreviewFormat(android.graphics.ImageFormat.NV21);
+                    String focus=android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE;
+                    if(params.getSupportedFocusModes().contains(focus))params.setFocusMode(focus);
+                    cam.setParameters(params);
+                    cam.setPreviewTexture(texture);
+                    nextScan=0;
+                    cam.setPreviewCallback((data,source)->{
+                        long now=android.os.SystemClock.uptimeMillis();
+                        if(source!=cameraDevice || detecting || now<nextScan || data==null)return;
+                        detecting=true;
+                        nextScan=now+150;
+                        decoding.execute(()->{
+                            String value=null;
+                            try{
+                                com.google.zxing.LuminanceSource lum=new com.google.zxing.PlanarYUVLuminanceSource(
+                                    data,best.width,best.height,0,0,best.width,best.height,false);
+                                com.google.zxing.BinaryBitmap bitmap=new com.google.zxing.BinaryBitmap(
+                                    new com.google.zxing.common.HybridBinarizer(lum));
+                                value=new com.google.zxing.qrcode.QRCodeReader().decode(bitmap).getText();
+                            }catch(Exception ignored){}
+                            final String result=value;
+                            runOnUiThread(()->{
+                                detecting=false;
+                                if(source==cameraDevice && result!=null)finishScan(result);
+                            });
+                        });
+                    });
+                    cam.startPreview();
+                }catch(Exception e){finishScan("");}
+            }
+        });
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] perms,int[] results){
+        super.onRequestPermissionsResult(request,perms,results);
+        if(request==57){
+            if(results.length>0 && results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)beginScan();
+            else finishScan("");
+        }
+    }
+    @Override protected void onPause(){
+        finishScan(null);
+        super.onPause();
+    }
     @Override public void onBackPressed(){
+        if(finder!=null){finishScan(null);return;}
         page.evaluateJavascript("document.querySelector('.racing #pause,#back,#login')?.click()",null);
     }
     @Override protected void onDestroy(){
         lan.stop();
+        decoding.shutdownNow();
         page.destroy();
         super.onDestroy();
     }
@@ -169,10 +264,7 @@ public class MainActivity extends Activity {
             return value;
         }
         @JavascriptInterface public void camera(){
-            runOnUiThread(()->{
-                try{startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),56);}
-                catch(Exception e){page.evaluateJavascript("document.getElementById('photo')?.click()",null);}
-            });
+            runOnUiThread(MainActivity.this::beginScan);
         }
         @JavascriptInterface public synchronized String start(){
             stop();

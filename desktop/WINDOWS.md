@@ -1,6 +1,6 @@
 # Distribusi Windows
 
-**Status versi 3.0** – `release/ApexRush.exe` di GitHub belum bertanda tangan Authenticode. Belum ada edisi Microsoft Store yang disahkan. Pemain dapat membuka [Apex Rush lewat Edge atau Chrome](https://elzevircode.github.io/game-balap/) lalu memilih **Pasang di laptop**. Biarkan SmartScreen aktif.
+**Status versi 3.1** – `release/ApexRush.exe` di GitHub belum bertanda tangan Authenticode. Belum ada edisi Microsoft Store yang disahkan. Pemain dapat membuka [Apex Rush lewat Edge atau Chrome](https://elzevircode.github.io/game-balap/) lalu memilih **Pasang di laptop**. Biarkan SmartScreen aktif.
 
 ## Memilih jalur penerbitan
 
@@ -30,7 +30,13 @@ Untuk menjalankan tanpa GitHub Actions, pasang Node.js 22+ dan Windows SDK 10/11
 
 ## Code signing policy
 
-Penandatanganan SignPath belum aktif. Lisensi kode proyek belum ditetapkan. Repositori publik saja belum memenuhi syarat program gratis. Pemilik harus memilih lisensi yang disetujui OSI, memeriksa hak atas komponen dan aset, mengaktifkan MFA, serta mendokumentasikan pihak yang meninjau dan menyetujui rilis dan kebijakan privasi. SignPath juga meninjau reputasi proyek. Baca [ketentuan Foundation](https://signpath.org/terms) sebelum [mengajukan proyek](https://signpath.org/apply).
+Kode asli Apex Rush memakai [lisensi MIT](../LICENSE). EXE saat ini belum ditandatangani. [Draf pengajuan SignPath Foundation](SIGNPATH.md) tersedia untuk ditinjau pemilik. Persetujuan proyek dan reputasi SmartScreen belum terjamin.
+
+Kredit yang direncanakan bila layanan disetujui — Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Author, reviewer dan approver untuk rilis resmi adalah pemilik repositori [elzevircode](https://github.com/elzevircode). Perubahan dari kontributor lain wajib ditinjau pemilik, termasuk perubahan workflow dan dependensi.
+- Semua anggota yang terlibat wajib memakai MFA di GitHub dan SignPath sebelum penandatanganan. Setiap permintaan harus disetujui secara manual setelah sumber, hasil tes, asal artefak, nama produk dan versinya diperiksa. Alur resmi hanya menerima EXE yang dibuat dari kode sumber di main. Berkas unggahan bebas tidak memenuhi syarat.
+- Baca [ketentuan Foundation](https://signpath.org/terms) dan [kebijakan privasi](#privasi-dan-penghapusan) sebelum [mengajukan proyek](https://signpath.org/apply).
 
 Setelah mendapat persetujuan, hubungkan proyek menggunakan [integrasi GitHub SignPath](https://docs.signpath.io/trusted-build-systems/github). Atur konfigurasi artefak untuk ZIP berisi `ApexRush.exe` di akar. Izinkan alur pada cabang utama yang ditinjau. Gunakan token pengaju dengan izin terbatas. Persetujuan rilis tetap dilakukan di SignPath.
 
@@ -40,3 +46,11 @@ Setelah mendapat persetujuan, hubungkan proyek menggunakan [integrasi GitHub Sig
 - Ambil hanya artefak `ApexRush-signed-x64`. Alur memeriksa validitas Authenticode, penerbit SignPath Foundation dan stempel waktu di Windows. Hasil menyertakan SHA-256 baru. Periksa EXE dan terbitkan sebagai versi baru beserta checksum. Proses ini tidak mengganti rilis lama.
 
 [Opsi penandatanganan Windows](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) · [Reputasi SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+
+## Privasi dan penghapusan
+
+Peluncur Windows membuka aset lokal melalui 127.0.0.1. Profil, verifikator kata sandi dan setelan disimpan pada perangkat. Kata sandi tidak dikirim ke server. Solo lokal dapat dimainkan tanpa jaringan. Pemindaian QR diproses di perangkat. Game tidak menyimpan gambar kamera. Server akan menerima kode room saat pemain memilih Gabung.
+
+Saat membuka versi web, penyedia hosting menerima permintaan aset beserta alamat IP. APK dapat meminta alamat server dari GitHub. Menu multiplayer memeriksa koneksi ke server yang dipilih. Lomba online mengirim nama, pilihan mobil, room dan kendali. Jika status online diaktifkan, server menerima kode pemain, nama dan daftar kode teman. Pemegang kode dapat melihat status dan nama saat fitur aktif. Nonaktifkan melalui Multiplayer → Teman. Data sesi server game disimpan di memori. Host dan perantara jaringan dapat mencatat permintaan menurut kebijakan mereka. Lihat kebijakan [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [ngrok](https://ngrok.com/privacy), [Netlify](https://www.netlify.com/privacy/), atau pengelola server pilihan Anda.
+
+Hapus EXE portabel atau copot aplikasi web lewat menu aplikasi browser, lalu bersihkan data situs pada profil browser jika ingin menghapus akun lokal. APK dapat dicopot melalui setelan Android. Penghapusan data lokal tidak bisa dibatalkan.

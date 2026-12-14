@@ -24,7 +24,7 @@ export function adaptiveScale(fps) {
     scale = 1,
     recover = 0
   return (dt) => {
-    if (!dt || dt > 250) return scale
+    if (!dt || dt > 1500) return scale
     frames++
     if (dt > target * 1.38) late++
     if (dt <= target * 1.09) fast++
@@ -38,5 +38,38 @@ export function adaptiveScale(fps) {
       frames = late = fast = 0
     }
     return scale
+  }
+}
+
+// Exact critically damped spring. The angle and velocity both remain continuous
+// on release, including when a drag is reversed midway through a return.
+export function swivel() {
+  let angle = 0,
+    velocity = 0
+  return (target, dt) => {
+    const omega = target ? 24 : 11
+    const error = angle - target
+    const c = velocity + omega * error
+    const decay = Math.exp(-omega * dt)
+    angle = target + (error + c * dt) * decay
+    velocity = (velocity - omega * c * dt) * decay
+    if (Math.abs(angle - target) < 0.0002 && Math.abs(velocity) < 0.002) {
+      velocity = 0
+      angle = target
+    }
+    return angle
+  }
+}
+
+// Avoid a skipped refresh every few frames on displays running just below
+// the configured frame rate (59.94 Hz, 89.9 Hz, etc.).
+export function frameClock(fps) {
+  const period = 1000 / fps
+  let due
+  return (now) => {
+    if (due === undefined || now - due >= period) due = now
+    if (now < due - 0.8) return false
+    due = Math.abs(now - due) < 0.8 ? now + period : due + period
+    return true
   }
 }

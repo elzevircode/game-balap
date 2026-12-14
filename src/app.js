@@ -7,10 +7,10 @@ import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import QRCode from 'qrcode'
-import jsQR from 'jsqr'
-import { tracks, levels, cars, paints, ride, single, ranks } from './game.js'
+import { scanner, invitation } from './qr.js'
+import { tracks, routes, road, levels, cars, paints, ride, single, ranks } from './game.js'
 import { validName, createHub } from './rooms.js'
-import { startAudio, tone, toggle, quiet, horn, fanfare, soundMix, audition } from './audio.js'
+import { startAudio, tone, toggle, quiet, horn, fanfare, soundtrack, soundMix, audition } from './audio.js'
 import { showroom, prepareVehicles } from './graphics.js'
 import { play } from './play.js'
 import { $, icon, btn, round, eyebrow, select, check, notice, time } from './ui.js'
@@ -33,7 +33,8 @@ let player = localStorage.apexUser || sessionStorage.apexUser,
   cleanup,
   choice = 0,
   level = 2,
-  traffic = true
+  traffic = false,
+  soloMode = 'race'
 let opts = {
   fps: 60,
   res: android || navigator.maxTouchPoints ? 90 : 100,
@@ -147,7 +148,7 @@ function home(html) {
   render(
     '<div class="home"><section class="access">' +
       html +
-      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v3.0</span></div>' +
+      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v3.1</span></div>' +
       (android || standalone
         ? ''
         : '<div class="row downloads"><button id="installGame">' +
@@ -166,6 +167,13 @@ function home(html) {
     html.includes('id="solo"') ? 'menu' : 'auth',
   )
   installButton()
+  if (!android && !standalone) {
+    $('.exeLink').title = 'EXE belum ditandatangani. Lihat Code signing policy'
+    $('.foot').insertAdjacentHTML(
+      'beforeend',
+      '<a class="policyLink" href="https://github.com/elzevircode/game-balap/blob/main/desktop/WINDOWS.md#code-signing-policy" target="_blank" rel="noopener">Code signing policy</a>',
+    )
+  }
   if (launchLink()) $('.foot').insertAdjacentHTML('beforeend', launchLink())
   showcase(0)
 }
@@ -276,12 +284,21 @@ function enter() {
 }
 function menu() {
   leave()
+  soundtrack('paddock')
   home(
     '<div class="menu">' +
-      eyebrow('Paddock • ' + player) +
-      '<h1>Pilih <em>mode</em></h1><div class="stack">' +
-      btn('solo', 'Solo', 'flag') +
-      btn('multi', 'Multiplayer', 'people', 'secondary') +
+      eyebrow('Garasi  /  ' + pad(car.id + 1)) +
+      '<h1>' +
+      cars[car.id][0] +
+      '</h1><div class="driverPaint"><i style="background:' +
+      car.paint +
+      '"></i>' +
+      cars[car.id][1] +
+      ' KM/J　/　' +
+      tracks.length +
+      ' LINTASAN</div><div class="stack">' +
+      btn('solo', '<span>Solo<small>Latihan dan duel AI</small></span>', 'flag') +
+      btn('multi', '<span>Multiplayer<small>Online dan hotspot</small></span>', 'people', 'secondary') +
       '<div class="btnrow">' +
       btn('garageBtn', 'Garasi', 'car', 'secondary') +
       btn('prefs', 'Pengaturan', 'settings', 'secondary') +
@@ -289,6 +306,7 @@ function menu() {
       icon('logout') +
       ' Keluar akun</button></div></div>',
   )
+  document.body.classList.add('paddock')
   $('#solo').onclick = solo
   $('#multi').onclick = () => multi()
   $('#garageBtn').onclick = garage
@@ -304,7 +322,11 @@ function menu() {
   }
 }
 function settings() {
-  const channels = { engineVol: 'Mesin & knalpot', effectsVol: 'Efek & lawan', musicVol: 'Musik lobi' }
+  const channels = {
+    engineVol: 'Mesin & knalpot',
+    effectsVol: 'Efek & lawan',
+    musicVol: 'Musik lobi & podium',
+  }
   const levels = Object.entries(channels)
     .map(
       ([id, name]) =>
@@ -482,6 +504,18 @@ function garage() {
   }
   refresh()
 }
+const outlines = tracks.map(([, , length], i) => {
+  const points = Array.from({ length: 86 }, (_, j) => [j * 2, 27 + road(i, (length * j) / 85) * 0.184])
+    .map(([x, y]) => x + ',' + y.toFixed(1))
+    .join(' ')
+  return (
+    '<svg aria-hidden="true" class="routeShape" viewBox="0 0 172 54"><polyline fill="none" stroke="' +
+    routes[i][1] +
+    '" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" points="' +
+    points +
+    '"/></svg>'
+  )
+})
 const tiles = (index, votes = []) =>
   '<div class="grid">' +
   tracks
@@ -493,7 +527,9 @@ const tiles = (index, votes = []) =>
         asset('art/thumb' + i + '.webp') +
         ')" data-track="' +
         i +
-        '"><span class="kicker gold">' +
+        '">' +
+        outlines[i] +
+        '<span class="kicker gold">' +
         pad(i + 1) +
         (votes.length ? ' • ' + votes.filter((v) => v === i).length + ' suara' : '') +
         '</span><h3>' +
@@ -511,9 +547,28 @@ const bindTiles = (fn) =>
 function solo() {
   shell(
     'Balap solo',
-    '<div class="stack"><div class="between btnrow"><h3>Melawan AI</h3>' +
+    '<div class="stack"><div class="between btnrow"><h3>Atur balapan</h3>' +
       btn('quick', 'Cari lawan online', 'people', 'secondary') +
-      '</div><div class="between btnrow"><div class="chips">' +
+      '</div><div class="raceModes">' +
+      [
+        ['race', 'Balap AI', '7 lawan • kontak aktif'],
+        ['ghost', 'Tanpa kontak', 'Lewati lawan tanpa benturan'],
+        ['practice', 'Latihan sendiri', 'Jalan kosong • tanpa AI'],
+      ]
+        .map(
+          ([id, label, detail]) =>
+            '<button data-mode="' +
+            id +
+            '" aria-pressed="' +
+            (id === soloMode) +
+            '"><b>' +
+            label +
+            '</b><small>' +
+            detail +
+            '</small></button>',
+        )
+        .join('') +
+      '</div><div id="opponents" class="between btnrow"><div class="chips">' +
       levels
         .map(
           (s, i) =>
@@ -527,7 +582,7 @@ function solo() {
         )
         .join('') +
       '</div>' +
-      check('traffic', 'Lalu lintas', traffic) +
+      check('traffic', 'Tambah lalu lintas', traffic) +
       '</div><h3>' +
       tracks.length +
       ' lintasan</h3>' +
@@ -538,9 +593,20 @@ function solo() {
       btn('drive', 'Mulai balap') +
       '</div></div>',
   )
+  $('.shell').classList.add('soloSetup')
   function selected() {
-    $('#selection').textContent = tracks[choice][0] + ' • ' + levels[level]
+    $('#opponents').hidden = soloMode === 'practice'
+    $('#selection').textContent =
+      tracks[choice][0] + ' • ' + (soloMode === 'practice' ? 'Latihan sendiri' : levels[level])
+    document
+      .querySelectorAll('[data-mode]')
+      .forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === soloMode))
   }
+  for (const b of document.querySelectorAll('[data-mode]'))
+    b.onclick = () => {
+      soloMode = b.dataset.mode
+      selected()
+    }
   selected()
   document.querySelectorAll('[data-level]').forEach(
     (b) =>
@@ -560,7 +626,18 @@ function solo() {
   $('#traffic').onchange = (e) => (traffic = e.target.checked)
   $('#drive').onclick = () =>
     launch(
-      single({ track: choice, level, traffic, equal: false, limit: 180 }, { ...car, name: player }),
+      single(
+        {
+          track: choice,
+          level,
+          traffic,
+          practice: soloMode === 'practice',
+          ghost: soloMode === 'ghost',
+          equal: false,
+          limit: 180,
+        },
+        { ...car, name: player },
+      ),
       false,
     )
   $('#quick').onclick = async (e) => {
@@ -631,13 +708,14 @@ function multi(mode = '') {
         120,
       ) +
       check('equal', 'Samakan performa mobil', true) +
-      check('traf', 'Lalu lintas', false) +
+      check('traf', 'Tambah lalu lintas', false) +
+      check('ghost', 'Tanpa kontak antarpemain', false) +
       btn('create', 'Buat room') +
       (android ? btn('lan', 'Host hotspot', 'people', 'secondary') : '') +
       '</div><div class="card stack"><h3>Gabung room</h3><input id="code" type="text" placeholder="Kode atau tautan undangan" autocapitalize="characters">' +
       btn('join', 'Gabung') +
       btn('scan', 'Pindai QR', 'cam', 'secondary') +
-      '<button id="gallery">Pilih gambar QR</button><input type="file" id="photo"  accept="image/*" capture="environment" hidden><video id="video" playsinline muted hidden></video></div></div></div>',
+      '<button id="gallery">Pilih gambar QR</button><input type="file" id="photo"  accept="image/*" hidden><small id="inviteInfo" role="status"></small><video id="video" playsinline muted hidden></video></div></div></div>',
   )
   const field = $('#server'),
     info = $('#connection')
@@ -677,7 +755,7 @@ function multi(mode = '') {
         result = JSON.parse(e.data)
       } catch {}
       if (result?.type !== 'compatibility' || result.game !== 'apex-rush' || result.version !== 3) {
-        info.textContent = 'Versi server tidak cocok. Gunakan paket server 3.0.'
+        info.textContent = 'Versi server tidak cocok. Gunakan paket server 3.1.'
         return
       }
       if (manual) {
@@ -707,6 +785,8 @@ function multi(mode = '') {
     checkCompatibility(base)
   }
   cleanup = () => {
+    stopScanner()
+    delete window.qrResult
     if (probe) {
       probe.onclose = probe.onmessage = null
       probe.close()
@@ -754,6 +834,7 @@ function multi(mode = '') {
       type: 'create',
       equal: $('#equal').checked,
       traffic: $('#traf').checked,
+      ghost: $('#ghost').checked,
       limit: +$('#limit').value,
     }
     if (local) host(msg)
@@ -765,84 +846,102 @@ function multi(mode = '') {
       loading = false
       create(true)
     }
+  const video = $('#video')
+  const decode = scanner()
+  let scanned = ''
   function parse(raw) {
-    try {
-      const url = new URL(raw)
-      let val = url.searchParams.get('room')
-      if (!val) throw Error()
-      changeServer(address(url.href))
-      $('#code').value = val.toUpperCase()
-      notice('Undangan terbaca. Periksa kode lalu gabung.')
-      return true
-    } catch {
-      notice('Undangan tidak dikenali.')
+    const link = invitation(raw)
+    if (!link) {
+      notice('QR bukan undangan Apex Rush. Coba kode 6 karakter.')
       return false
     }
+    // Never open an arbitrary QR as a page or connect until the player presses Join.
+    scanned = link.server
+    $('#code').value = link.room
+    $('#inviteInfo').textContent =
+      scanned && scanned !== directory.server && scanned !== selected
+        ? 'Server undangan • ' + scanned
+        : 'Undangan terbaca • ' + link.room
+    notice('Undangan terbaca. Tekan Gabung.')
+    return true
+  }
+  $('#code').oninput = () => {
+    scanned = ''
+    $('#inviteInfo').textContent = ''
   }
   $('#join').onclick = () => {
-    let value = $('#code').value.trim()
-    if (value.includes('://') && !parse(value)) return
+    const raw = $('#code').value.trim()
+    if (raw.includes('://') && !parse(raw)) return
     const code = $('#code').value.trim().toUpperCase()
     if (!/^[A-Z2-9]{6}$/.test(code)) return notice('Masukkan kode 6 karakter.')
+    if (scanned) {
+      if (!android && location.protocol === 'https:' && scanned.startsWith('http:'))
+        return notice('Untuk server HTTP lokal, gunakan APK atau buka web dari host LAN.')
+      selectServer(scanned)
+    }
     online({ type: 'join', code })
   }
-  const canvas = document.createElement('canvas'),
-    ctx = canvas.getContext('2d', { willReadFrequently: true })
-  function decode(el, w, h) {
-    if (!w) return false
-    canvas.width = Math.min(w, 960)
-    canvas.height = (h * canvas.width) / w
-    ctx.drawImage(el, 0, 0, canvas.width, canvas.height)
-    const qr = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
-    return qr && parse(qr.data)
+  function stopScanner() {
+    scan?.getTracks().forEach((t) => t.stop())
+    scan = null
+    video.srcObject = null
+    video.hidden = true
+    if (video.isConnected) $('#scan').innerHTML = icon('cam') + ' Pindai QR'
   }
   $('#gallery').onclick = () => $('#photo').click()
-  $('#photo').onchange = (e) => {
+  $('#photo').onchange = async (e) => {
     const file = e.target.files[0]
+    e.target.value = ''
     if (!file) return
+    stopScanner()
     const img = new Image()
-    img.onload = () => {
-      if (!decode(img, img.width, img.height)) notice('QR tidak terbaca. Coba lagi.')
+    img.src = URL.createObjectURL(file)
+    try {
+      await img.decode()
+      const raw = await decode(img)
+      if (video.isConnected) raw ? parse(raw) : notice('QR belum terbaca. Pangkas gambar di sekitar kode.')
+    } catch {
+      notice('Gambar gagal dibaca. Pilih foto atau tangkapan layar QR.')
+    } finally {
       URL.revokeObjectURL(img.src)
     }
-    img.src = URL.createObjectURL(file)
   }
   $('#scan').onclick = async () => {
-    const v = $('#video')
-    if (scan) {
-      scan.getTracks().forEach((t) => t.stop())
-      scan = null
-      v.hidden = true
-      return
-    }
-    if (android) {
-      window.qrPhoto = (src) => {
-        const img = new Image()
-        img.onload = () => {
-          if (v.isConnected && !decode(img, img.width, img.height))
-            notice('QR tidak terbaca. Dekatkan kamera atau pilih gambar.')
-        }
-        img.src = src
+    if (scan) return stopScanner()
+    if (android?.camera) {
+      window.qrResult = (raw) => {
+        if (!video.isConnected) return
+        raw ? parse(raw) : notice('Kamera tidak tersedia. Izinkan kamera atau pilih gambar QR.')
       }
       return android.camera()
     }
-    if (!navigator.mediaDevices) return $('#photo').click()
+    if (!navigator.mediaDevices?.getUserMedia) {
+      notice('Kamera langsung memerlukan HTTPS. Pilih gambar QR.')
+      return $('#photo').click()
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-      if (!v.isConnected) return stream.getTracks().forEach((t) => t.stop())
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      if (!video.isConnected || scan) return stream.getTracks().forEach((t) => t.stop())
       scan = stream
-      v.srcObject = scan
-      v.hidden = false
-      await v.play()
-      function read() {
-        if (!scan || !v.isConnected) return
-        if (decode(v, v.videoWidth, v.videoHeight)) $('#scan').click()
-        else setTimeout(read, 200)
+      video.srcObject = stream
+      video.hidden = false
+      $('#scan').textContent = 'Tutup kamera'
+      await video.play()
+      video.scrollIntoView({ block: 'nearest' })
+      async function read() {
+        if (scan !== stream || !video.isConnected) return
+        const raw = await decode(video, true).catch(() => null)
+        if (scan !== stream || !video.isConnected) return
+        if (raw && parse(raw)) stopScanner()
+        else setTimeout(read, 180)
       }
       read()
     } catch {
-      notice('Pilih gambar QR dari kamera atau galeri.')
-      $('#photo').click()
+      stopScanner()
+      notice('Kamera tidak tersedia. Izinkan kamera atau pilih gambar QR.')
     }
   }
 }
@@ -1077,6 +1176,7 @@ function lobby(m) {
       (m.opt.traffic ? 'Lalu lintas' : 'Jalan kosong') +
       ' • ' +
       (m.opt.equal ? 'Setara' : 'Performa asli') +
+      (m.opt.ghost ? ' • Tanpa kontak' : '') +
       '</p>' +
       (me.paint !== car.paint ? '<small>Warna otomatis disesuaikan agar unik.</small>' : '') +
       btn('ready', me.ready ? 'Batalkan siap' : 'Siap', 'flag', me.ready ? 'secondary' : 'primary') +
@@ -1095,7 +1195,7 @@ function lobby(m) {
       '<small>Teman perlu membuka APK di jaringan hotspot ini, lalu pindai QR atau tempel tautan di menu Gabung.</small>',
     )
   $('#link').value = link
-  QRCode.toCanvas($('#qr'), link, { width: 178, margin: 2 })
+  QRCode.toCanvas($('#qr'), link, { width: 512, margin: 5, errorCorrectionLevel: 'Q' })
   $('#copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(link)
@@ -1126,9 +1226,9 @@ function launch(game, online) {
 }
 function results(game, online) {
   leave()
-  fanfare()
   const order = ranks(game),
     first = order[0]
+  if (first.finish) fanfare()
   shell(
     'Hasil balapan',
     '<div class="stack"><div class="split"><div id="garage"></div><div class="card stack">' +
@@ -1185,7 +1285,7 @@ function results(game, online) {
       (1.4 + (i % 7) * 0.25) +
       's"></i>',
   ).join('')
-  $('#garage').classList.add('winner')
+  if (first.finish) $('#garage').classList.add('winner')
   $('#garage').insertAdjacentHTML(
     'beforeend',
     '<div class="confetti">' +
@@ -1194,14 +1294,51 @@ function results(game, online) {
       asset('art/driver.webp') +
       '" alt="Pembalap pemenang">',
   )
+  $('.driver').hidden = !first.finish
   displayCar(first)
+  if (first.finish) {
+    const garage = $('#garage')
+    const scene = document.createElement('button')
+    scene.className = 'champion'
+    scene.innerHTML =
+      '<span class="championLabel">JUARA 01  /  ' +
+      tracks[game.opt.track][0] +
+      '</span><strong>' +
+      first.name +
+      '</strong><span>' +
+      cars[first.id][0] +
+      '　•　' +
+      time(first.finish) +
+      '</span><small>Lihat klasemen  ›</small>'
+    garage.classList.add('premiere')
+    garage.append(scene)
+    const reveal = () => {
+      if (!garage.isConnected || !scene.isConnected) return
+      scene.remove()
+      garage.classList.remove('premiere')
+      window.dispatchEvent(new Event('resize'))
+      document.querySelectorAll('tbody tr').forEach((el, i) =>
+        el.animate?.(
+          [
+            { opacity: 0, transform: 'translateX(-44px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 400, delay: i * 85, fill: 'backwards' },
+        ),
+      )
+    }
+    window.dispatchEvent(new Event('resize'))
+    scene.onclick = reveal
+    // Start the showcase clock after the initial frame has made it to the display.
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(reveal, 4300)))
+  }
   $('#home').onclick = menu
   document.querySelectorAll('.inspect').forEach(
     (el) =>
       (el.onclick = () => {
         const p = order[+el.dataset.index]
-        $('.driver').hidden = p !== first
-        $('#garage').classList.toggle('winner', p === first)
+        $('.driver').hidden = p !== first || !first.finish
+        $('#garage').classList.toggle('winner', p === first && !!first.finish)
         displayCar(p)
         document
           .querySelectorAll('.inspect')
@@ -1211,16 +1348,31 @@ function results(game, online) {
   )
   if (!online) $('#again').onclick = () => launch(single(game.opt, { ...car, name: player }), false)
 }
-if (android) {
-  window.apexInvitation = acceptInvitation
-  acceptInvitation()
-  $('#splash').hidden = false
-  setTimeout(() => ($('#splash').hidden = true), 2650)
+async function boot() {
+  if (android) {
+    const splash = $('#splash')
+    splash.hidden = false
+    window.apexInvitation = acceptInvitation
+    acceptInvitation()
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const hero = new Image()
+    hero.src = asset('art/apex.webp')
+    await Promise.all([
+      delay(2800),
+      Promise.race([
+        Promise.allSettled([document.fonts?.ready, hero.decode(), prepareVehicles()]),
+        delay(6000),
+      ]),
+    ])
+    splash.classList.add('ready')
+    await delay(380)
+    splash.hidden = true
+  } else if (!standalone && 'serviceWorker' in navigator)
+    navigator.serviceWorker.register('./sw.js').catch(console.warn)
+  if (player && validName(player) && get(account(player), null)) enter()
+  else {
+    player = null
+    auth()
+  }
 }
-if (!android && !standalone && 'serviceWorker' in navigator)
-  navigator.serviceWorker.register('./sw.js').catch(console.warn)
-if (player && validName(player) && get(account(player), null)) enter()
-else {
-  player = null
-  auth()
-}
+boot()

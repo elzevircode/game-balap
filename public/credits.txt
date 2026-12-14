@@ -508,3 +508,32 @@ reflections and loop mastering by Apex Rush, see scripts/extra-audio.py.
 The additional panoramas are AI-generated scenery. New vehicle meshes and
 cockpits are original procedural interpretations. Model names identify
 inspiration only. No official models, manufacturer affiliation or endorsement.
+
+Android live QR scanner • ZXing Core 3.5.3 • Apache License 2.0
+Copyright ZXing authors. https://github.com/zxing/zxing
+See ZXing-LICENSE.txt for the full license.
+
+Lobby and podium music • The Second Comeback (2019), Juan Linietsky
+Godot Rhythm Game demo, distributed under MIT. Two excerpts, trimmed, faded and encoded in Opus.
+https://github.com/godotengine/godot-demo-projects/blob/be7a046c1e318dc7383d1175514695de390ab7da/audio/rhythm_game/music/the_comeback2.ogg
+Copyright (c) 2014-present Godot Engine contributors. \
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

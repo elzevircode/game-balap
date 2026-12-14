@@ -7,6 +7,7 @@ await rm(root, { recursive: true, force: true })
 await mkdir(root, { recursive: true })
 await cp('out/_next', root + '/_next', { recursive: true })
 await cp('out/index.html', root + '/index.html')
+await cp('LICENSE', root + '/LICENSE.txt')
 await cp('public', root, {
   recursive: true,
   // Legacy sky strips and tiles have been superseded by env/thumbnail pairs.

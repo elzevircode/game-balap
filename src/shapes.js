@@ -112,12 +112,16 @@ export function section(p, u) {
   const belt = lerp(bonnet, tailHeight, (u - a) / (1 - a))
   const top = belt + fender * (upright ? 0.015 : exotic ? 0.03 : 0.018)
   const shoulder = Math.max(top - 0.054 + fender * (exotic ? 0.166 : angular ? 0.038 : 0.108), bottom + 0.055)
-  const mid = lerp(top, h, Math.min((u - a) / (b - a), (d - u) / (d - c), 1))
+  const linear = Math.max(0, Math.min((u - a) / (b - a), (d - u) / (d - c), 1))
+  // A curved fastback and a raked windscreen join the roof with a soft tangent.
+  const archFactor = angular ? 0.28 : form === 'fast' ? 0.95 : exotic ? 0.82 : 0.71
+  const rise = lerp(linear, Math.sin((linear * Math.PI) / 2), archFactor)
+  const mid = lerp(top, h, rise)
   const archRoof = Math.sin(Math.PI * Math.min(1, Math.max(0, (u - a) / (d - a))))
-  const roof = mid - (upright ? 0.018 : 0.067) * (1 - archRoof)
+  const roof = mid - (upright ? 0.022 : 0.105) * (1 - archRoof) * rise
   const taper = form === 'pod' ? 0.625 : exotic ? 0.753 : upright ? 0.968 : 0.889
   const side = w * taper
-  const narrow = side * (upright ? 0.876 : angular ? 0.838 : 0.763)
+  const narrow = lerp(side * 0.982, side * (upright ? 0.876 : angular ? 0.838 : 0.763), rise)
   return { w, z, bottom, shoulder, top, roof, side, narrow }
 }
 // Cross sections are shared by the detailed and reduced meshes so the profile

@@ -4,14 +4,7 @@ import { clamp } from './game.js'
 import { powertrain, voices, weights } from './powertrain.js'
 import banks from './banks.json' with { type: 'json' }
 
-let ctx,
-  out,
-  motor,
-  fx,
-  music,
-  beat = 0,
-  session,
-  previewFrame
+let ctx, out, motor, fx, music, song, requested, session, previewFrame
 let muted = localStorage.sound === 'off'
 let mix = { engineVol: 88, effectsVol: 72, musicVol: 60 }
 const buffers = new Map(),
@@ -38,7 +31,10 @@ export function soundMix(settings) {
 function load(name) {
   if (buffers.has(name)) return Promise.resolve(buffers.get(name))
   if (fetching.has(name)) return fetching.get(name)
-  const ext = legacy.includes(name) || (!window.ApexLAN && stereo.includes(name)) ? 'ogg' : 'flac'
+  const ext =
+    ['paddock', 'victory', ...legacy].includes(name) || (!window.ApexLAN && stereo.includes(name))
+      ? 'ogg'
+      : 'flac'
   const job = fetch(asset('./audio/' + name + '.' + ext))
     .then((r) => {
       if (!r.ok) throw Error('HTTP ' + r.status)
@@ -56,6 +52,31 @@ function load(name) {
     .finally(() => fetching.delete(name))
   fetching.set(name, job)
   return job
+}
+export function soundtrack(name) {
+  if (!ctx || name === requested) return
+  requested = name
+  if (song) {
+    target(song.volume.gain, 0, 0.045)
+    song.source.stop(ctx.currentTime + 0.25)
+    song = null
+  }
+  if (!name) return
+  load(name).then((buffer) => {
+    if (!buffer || requested !== name || song) return
+    const source = ctx.createBufferSource()
+    const volume = gain(music, 0)
+    source.buffer = buffer
+    source.loop = true
+    source.connect(volume)
+    target(volume.gain, name === 'victory' ? 1.35 : 0.92, 0.11)
+    source.onended = () => {
+      source.disconnect()
+      volume.disconnect()
+    }
+    source.start()
+    song = { volume, source }
+  })
 }
 export function startAudio() {
   if (!ctx) {
@@ -82,18 +103,11 @@ export function startAudio() {
     music = gain(limiter)
     soundMix(mix)
     effects.forEach(load)
-    setInterval(() => {
-      if (muted || session || ctx.state !== 'running') return
-      const note = [55, 55, 82.4, 65.4, 49, 49, 73.4, 41.2][Math.floor(beat / 4) % 8]
-      if (beat % 4 === 0) {
-        tone(note, 0.82, 'triangle', 0.29, 0, note, music)
-        tone(note * 3, 1.35, 'sine', 0.055, 0, note * 3, music)
-      }
-      if (beat % 2 === 0) tone(86, 0.16, 'sine', 0.2, 0, 39, music)
-      const melody = note * [8, 6, 9, 12, 6, 8, 12, 9][beat % 8]
-      tone(melody, 0.33, 'sine', 0.064, 0, melody, music)
-      beat++
-    }, 260)
+    soundtrack('paddock')
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) ctx.suspend().catch(() => {})
+      else ctx.resume().catch(() => {})
+    })
   }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {})
 }
@@ -204,8 +218,9 @@ export function raceAudio(active, id = 0) {
     old.echo.disconnect()
     session = null
   }
-  if (!active) return
+  if (!active) return soundtrack('paddock')
   startAudio()
+  soundtrack(null)
   if (!ctx) return
   const name = voices[id],
     limit = (banks[name].length - 1) * 1000
@@ -324,6 +339,7 @@ export function audition(id, element) {
   previewFrame = requestAnimationFrame(frame)
 }
 export function fanfare() {
+  soundtrack('victory')
   tone(165, 1.4, 'sine', 0.6, 0, 42)
   for (let j = 0; j < 4; j++) tone(110, 0.2, 'triangle', 0.42, j * 0.27, 52)
   for (const hz of [293.66, 440, 587, 740]) tone(hz, 2.1, 'triangle', 0.24, 0.94)

@@ -119,7 +119,11 @@ test('brakes, walls, equal performance and collisions affect physics', () => {
   a.hit = 0
   r.t = 1
   tick(r, {}, 0.02)
-  assert.ok(a.hit && b.hit && a.v < 10)
+  assert.ok(a.hit && b.hit && a.v > 32 && a.scrub > 0)
+  const atImpact = a.v
+  for (let j = 0; j < 20; j++) tick(r, {}, 0.02)
+  assert.ok(a.v < atImpact - 2 && a.v > 20)
+  assert.ok(Math.abs(a.x - b.x) > 1.8 || a.s > b.s + 4.4)
 })
 test('36 courses complete with AI, stable coordinates and ordered results', () => {
   assert.equal(tracks.length, 36)
