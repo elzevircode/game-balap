@@ -13,7 +13,8 @@
     "ngrok": "npm run build && node server.js --ngrok",
     "exe": "bash desktop/build.sh",
     "web": "npm run build && node scripts/web.mjs",
-    "netlify": "npm run build && node scripts/netlify.mjs"
+    "netlify": "npm run build && node scripts/netlify.mjs",
+    "windows:store": "node desktop/store.mjs"
   },
   "engines": {
     "node": ">=22"

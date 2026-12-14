@@ -30,6 +30,8 @@ Di Windows, buka [Apex Rush](https://elzevircode.github.io/game-balap/) lewat Ed
 
 EXE belum memiliki sertifikat Authenticode penerbit. Jika SmartScreen menampilkan “Windows protected your PC”, gunakan aplikasi web tanpa menonaktifkan SmartScreen. Penerbit yang memiliki sertifikat Code Signing tepercaya di penyimpanan sertifikat pengguna Windows bisa menjalankan `./desktop/sign.ps1 -Thumbprint <thumbprint>` di PowerShell pada hasil build. Skrip memeriksa rantai sertifikat, tanda tangan dan stempel waktu. Tanda tangan tidak menjamin reputasi SmartScreen. Buat ulang checksum sesudah penandatanganan.
 
+[Panduan penerbitan Microsoft Store dan Code signing policy](desktop/WINDOWS.md) menjelaskan pengemasan MSIX dan syarat penandatanganan EXE gratis melalui SignPath Foundation. Kedua jalur memerlukan persetujuan penerbit.
+
 ## Main
 
 1. Pasang APK di Android 8 atau lebih baru dengan Android System WebView terbaru dan dukungan WebGL 2, atau buka server lewat browser modern. Izinkan instalasi APK hanya dari sumber yang dipercaya. APK ini ditandatangani lokal untuk uji coba.
