@@ -494,28 +494,12 @@ body.racing #view {
   gap: 24px;
   font-size: 12px;
   letter-spacing: 0.4em;
-  animation: splash 2.6s forwards;
 }
 #splash .brand {
   font-size: 9vw;
 }
 #splash b {
   color: var(--gold);
-}
-@keyframes splash {
-  0% {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  25%,
-  75% {
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1.1);
-    opacity: 0;
-    visibility: hidden;
-  }
 }
 .shell {
   width: min(90vw, 1450px);
@@ -770,6 +754,8 @@ body.racing {
   display: block;
   background: var(--gold);
   height: 100%;
+  transform-origin: left;
+  transform: scaleX(0);
 }
 .raceTime {
   text-align: center;
@@ -1888,4 +1874,407 @@ body {
 #friends input,
 #advanced input {
   min-width: 0;
+}
+
+/* A single opaque boot layer covers the WebView from the first paint. */
+#splash {
+  z-index: 1000;
+  background:
+    linear-gradient(100deg, #03070cef, #060c168c),
+    url(art/apex.webp) center / cover;
+  overflow: hidden;
+  transition: opacity 0.36s;
+}
+#splash.ready {
+  opacity: 0;
+}
+#splash .brand {
+  font-style: italic;
+  letter-spacing: -0.075em;
+  animation: gridLaunch 1.2s cubic-bezier(0.2, 0.78, 0.29, 1) both;
+  text-shadow: 0 4px 32px #000a;
+}
+#splash small {
+  font-size: 10px;
+  color: #fff;
+  letter-spacing: 0.32em;
+}
+.bootTrack {
+  height: 4px;
+  background: #ffffff40;
+  transform: skewX(-28deg);
+}
+.bootTrack i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transform-origin: left;
+  animation: ignition 2.75s ease-in-out forwards;
+  box-shadow: 0 0 17px #ffcf56;
+}
+@keyframes gridLaunch {
+  from {
+    opacity: 0;
+    transform: translateX(-18vw) skewX(-24deg);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes ignition {
+  0% {
+    transform: scaleX(0);
+  }
+  38% {
+    transform: scaleX(0.6);
+  }
+  70% {
+    transform: scaleX(0.78);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+.paddock .access {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  padding-inline: 1.3vw 0;
+}
+.paddock .access:before {
+  display: none;
+}
+.paddock .home {
+  background: linear-gradient(90deg, transparent 38%, #05080d44 57%, #05090ef7 92%);
+}
+.paddock .menu h1 {
+  font-size: clamp(27px, 3.5vw, 68px);
+  letter-spacing: -0.025em;
+  line-height: 0.98;
+  margin: 0.3em 0 0.2em;
+  text-wrap: balance;
+}
+.driverPaint {
+  display: flex;
+  align-items: center;
+  gap: 0.85em;
+  color: #e3e5eb;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.17em;
+  margin-bottom: clamp(13px, 3vh, 34px);
+}
+.driverPaint i {
+  display: block;
+  width: 24px;
+  height: 9px;
+  transform: skewX(-23deg);
+  border: 1px solid #ffffff80;
+}
+.paddock .menu :is(.primary, .secondary) {
+  border-radius: 2px;
+  border: 0;
+  min-height: 58px;
+  padding: 14px 22px;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+  transition:
+    transform 0.2s ease,
+    background 0.2s;
+}
+.paddock .menu .secondary {
+  background: linear-gradient(110deg, #293240de, #172536bf);
+  border-left: 3px solid #8aa5bf;
+}
+.paddock .menu :is(#solo, #multi) {
+  font-size: clamp(24px, 2.1vw, 40px);
+  line-height: 1;
+  text-align: left;
+}
+.menu button small {
+  display: block;
+  font:
+    500 13px Barlow,
+    sans-serif;
+  text-transform: none;
+  letter-spacing: 0.025em;
+  color: inherit;
+  margin-top: 6px;
+}
+.paddock .menu :is(.primary, .secondary):hover {
+  transform: translateX(-6px);
+}
+.paddock .menu .secondary:hover {
+  background: #38475f;
+}
+.raceModes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.raceModes button {
+  color: white;
+  background: linear-gradient(110deg, #293545, #111c2b);
+  text-align: left;
+  padding: 16px;
+  border-left: 3px solid #8295a6;
+  border-radius: 3px;
+}
+.raceModes button[aria-pressed='true'] {
+  border-left-color: var(--gold);
+  background: linear-gradient(110deg, #614013cc, #1a1d25);
+  color: var(--gold);
+}
+.raceModes b {
+  display: block;
+  font:
+    italic 900 clamp(17px, 2vw, 27px) Display,
+    sans-serif;
+  text-transform: uppercase;
+}
+.raceModes small {
+  display: block;
+  color: #d9e3ed;
+  margin-top: 4px;
+}
+.qr {
+  width: min(100%, 260px) !important;
+  height: auto !important;
+  aspect-ratio: 1;
+  align-self: center;
+  image-rendering: pixelated;
+}
+#inviteInfo:empty {
+  display: none;
+}
+.count.waiting {
+  font-size: clamp(15px, 2.6vw, 48px);
+  background: #070c14de;
+  padding: 0.4em 1em;
+  inset: 23% auto auto 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  white-space: nowrap;
+}
+#hud.inCar .gauge {
+  display: none;
+}
+#garage.premiere {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  z-index: 101;
+  border-radius: 0;
+  border: 0;
+  background: radial-gradient(ellipse at 50% 73%, #907b55 0%, #1b283a 43%, #040910 82%);
+}
+#garage.premiere:before {
+  animation: sweepStage 2.4s ease-in-out infinite alternate;
+  inset: -30% -20% 19%;
+}
+@keyframes sweepStage {
+  from {
+    transform: skewX(30deg) translateX(11%);
+  }
+  to {
+    transform: skewX(-6deg) translateX(-9%);
+  }
+}
+.champion {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  flex-direction: column;
+  gap: 0.4em;
+  background: linear-gradient(0deg, #020613ee, transparent 41%);
+  padding: 5vh 6vw;
+  font:
+    italic 800 clamp(14px, 1.75vw, 32px) Display,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+.champion:hover {
+  background-color: transparent;
+}
+.championLabel {
+  color: var(--gold);
+  letter-spacing: 0.17em;
+  font-size: 0.86em;
+}
+.champion strong {
+  font-size: min(10vw, 14vh);
+  letter-spacing: -0.03em;
+  line-height: 0.85;
+  animation: gridLaunch 0.78s ease-out both;
+}
+.champion small {
+  position: absolute;
+  right: 5vw;
+  top: 5vh;
+  color: #fff;
+  font:
+    700 13px Barlow,
+    sans-serif;
+}
+@media (max-height: 540px) {
+  .paddock .menu :is(.primary, .secondary) {
+    min-height: 40px;
+    padding: 7px 15px;
+  }
+  .paddock .menu :is(#solo, #multi) {
+    font-size: 20px;
+  }
+  .paddock .menu button small {
+    font-size: 10px;
+    margin-top: 3px;
+  }
+  .paddock .menu h1 {
+    font-size: 25px;
+    white-space: nowrap;
+  }
+  .driverPaint {
+    font-size: 9px;
+    margin-bottom: 10px;
+  }
+  .paddock .menu .stack {
+    gap: 6px;
+  }
+}
+@media (max-width: 600px) {
+  .raceModes {
+    grid-template-columns: 1fr;
+  }
+  .raceModes button {
+    padding: 10px;
+  }
+  .paddock .home {
+    background: linear-gradient(0deg, #04080ff5 48%, transparent 78%);
+  }
+  .paddock .menu h1 {
+    white-space: normal;
+  }
+}
+
+.track .routeShape {
+  position: absolute;
+  right: 5%;
+  bottom: 10%;
+  width: 29%;
+  height: auto;
+  filter: drop-shadow(0 1px 3px black);
+}
+.track h3 {
+  max-width: 100%;
+}
+.track small {
+  max-width: 66%;
+}
+@media (max-width: 580px) {
+  .track .routeShape {
+    width: 24%;
+  }
+}
+@media (max-height: 425px) and (orientation: landscape) {
+  .paddock .menu #solo,
+  .paddock .menu #multi {
+    height: 49px;
+  }
+}
+.policyLink {
+  font:
+    500 11px Barlow,
+    sans-serif;
+  letter-spacing: 0.01em;
+  color: #d1d9e9;
+}
+.paddock .menu .btnrow button {
+  min-width: 0;
+  gap: 6px;
+  padding-inline: 12px;
+  font-size: clamp(14px, 1.1vw, 20px);
+}
+.paddock .menu h1 {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .paddock .menu .btnrow button {
+    height: 38px;
+    min-height: 38px;
+  }
+  .paddock .menu .btnrow svg {
+    width: 17px;
+    height: 17px;
+  }
+  .soloSetup {
+    padding-top: 0;
+  }
+  .soloSetup .sectionTitle,
+  .soloSetup .between h3 {
+    display: none;
+  }
+  .soloSetup .back {
+    position: absolute;
+    margin-top: 12px;
+  }
+  .soloSetup .stack {
+    gap: 10px;
+  }
+  .soloSetup #quick {
+    margin-left: auto;
+    min-height: 36px;
+    height: 36px;
+    font-size: 15px;
+  }
+  .soloSetup .raceModes button {
+    padding: 10px 14px;
+  }
+  .soloSetup .chip {
+    font-size: 13px;
+    padding: 6px 9px;
+  }
+  .soloSetup .playbar {
+    padding: 8px 13px;
+  }
+  .soloSetup .playbar h3 {
+    display: block;
+    font-size: 19px;
+  }
+  .soloSetup #drive {
+    font-size: 19px;
+    min-height: 40px;
+    height: 40px;
+  }
+  .soloSetup .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .soloSetup .track {
+    aspect-ratio: 2.25;
+    padding: 12px;
+  }
+  .soloSetup .track h3 {
+    font-size: 20px;
+  }
+  .soloSetup .track small {
+    font-size: 10px;
+  }
+  .front .foot {
+    column-gap: 10px;
+  }
+  .policyLink {
+    font-size: 9px;
+  }
 }
