@@ -6,7 +6,7 @@ services:
     plan: free
     buildCommand: npm ci --include=dev && npm run build
     startCommand: node server.js
-    healthCheckPath: /
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
-        value: "22"
+        value: ">=22.14.0 <23.0.0"

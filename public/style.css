@@ -1187,3 +1187,25 @@ body.racing {
   width: 13px;
   height: 13px;
 }
+#advanced summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 700;
+}
+#advanced[open] summary {
+  margin-bottom: 12px;
+}
+#connection {
+  overflow-wrap: anywhere;
+}
+.foot .apkLink {
+  color: var(--gold);
+}
+@media (max-width: 600px) {
+  .foot:has(.apkLink) {
+    flex-wrap: wrap;
+  }
+  .foot:has(.apkLink) .row {
+    width: 100%;
+  }
+}

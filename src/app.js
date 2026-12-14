@@ -1,3 +1,4 @@
+import { appLink, cloudOrigin, discover, readLink } from './online.js'
 import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
@@ -30,7 +31,23 @@ const save = (key, value) => localStorage.setItem(key, JSON.stringify(value))
 const slides = ['apex', 'night', 'red']
 const pad = (i) => String(i).padStart(2, '0')
 let pending = invite.get('room') || '',
-  inviteServer = pending ? location.origin : ''
+  inviteServer = pending && !android ? location.origin : ''
+function launchLink(room = pending) {
+  const link = appLink(location.origin, room)
+  if (!link || android) return ''
+  return '<a class="apkLink" href="' + link + '">Buka di APK</a>'
+}
+function acceptInvitation() {
+  const link = readLink(android.takeInvitation?.())
+  if (!link) return
+  if (socket || live || localHost) return notice('Keluar dari balapan sebelum membuka undangan.')
+  pending = link.room
+  inviteServer = link.server
+  if (player && car) multi()
+}
+const defaultServer = () =>
+  android ? discover(localStorage.onlineServer || localStorage.server) : Promise.resolve(location.origin)
+
 function render(html, mode = 'panel') {
   cleanup?.()
   cleanup = null
@@ -94,11 +111,12 @@ function home(html) {
   render(
     '<div class="home"><section class="access">' +
       html +
-      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v1.0</span></div>' +
+      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v1.1</span></div>' +
       (android ? '' : '<a href="./ApexRush.apk" download>' + icon('download') + ' Unduh APK</a>') +
       '</footer>',
     'front',
   )
+  if (launchLink()) $('.foot').insertAdjacentHTML('beforeend', launchLink())
   showcase(0)
 }
 function showcase(step) {
@@ -186,7 +204,7 @@ function auth(register = false) {
 function enter() {
   car = get(carKey(), ride(slide))
   opts = { ...defaults, ...get(prefKey(), {}) }
-  if (pending) return multi()
+  if (pending || inviteServer) return multi()
   menu()
 }
 function menu() {
@@ -434,12 +452,18 @@ function solo() {
       single({ track: choice, level, traffic, equal: false, limit: 180 }, { ...car, name: player }),
       false,
     )
-  $('#quick').onclick = () => {
-    if (android && !localStorage.server) return multi('quick')
-    connect({ type: 'quick' }, localStorage.server || location.origin)
+  $('#quick').onclick = async (e) => {
+    const button = e.currentTarget
+    button.disabled = true
+    const base = await defaultServer()
+    if (!button.isConnected) return
+    button.disabled = false
+    if (!base) return multi('quick')
+    connect({ type: 'quick' }, base)
   }
 }
-let socket,
+let retry,
+  socket,
   ping,
   heartbeat,
   live,
@@ -448,6 +472,7 @@ let socket,
   localHost = false,
   serverURL
 function leave() {
+  clearTimeout(retry)
   if (scan) scan.getTracks().forEach((t) => t.stop())
   scan = null
   live?.close()
@@ -477,14 +502,13 @@ function multi(mode = '') {
   leave()
   const code = pending
   pending = ''
-  const web = !android
+  const chosen = inviteServer
+  inviteServer = ''
   shell(
     mode === 'quick' ? 'Cari lawan' : 'Multiplayer',
-    '<div class="stack"><div class="card stack"><label class="field">Server online atau LAN<input id="server" type="url" placeholder="https://server.example atau http://192.168.1.2:3000"></label><p>Gunakan alamat server yang sama untuk semua pemain. ' +
-      (web
-        ? 'Untuk hotspot, buka alamat LAN laptop host.'
-        : 'Untuk hotspot, aktifkan hotspot HP host lalu sambungkan teman ke jaringan yang sama.') +
-      '</p>' +
+    '<div class="stack"><div class="card stack"><h3>Balap online</h3><p id="connection">Mencari server…</p>' +
+      launchLink(code) +
+      '<details id="advanced"><summary>Server lain atau LAN</summary><label class="field">Alamat server<input id="server" type="url" placeholder="http://192.168.1.2:3000"></label><small>Untuk hotspot, gunakan QR atau alamat LAN dari host.</small></details>' +
       btn('quick', 'Cari lawan acak', 'people', 'secondary') +
       '</div><div class="split"><div class="card stack"><h3>Buat room</h3><p>2–10 pembalap • ' +
       cars[car.id][0] +
@@ -504,10 +528,38 @@ function multi(mode = '') {
       btn('scan', 'Pindai QR', 'cam', 'secondary') +
       '<button id="gallery">Pilih gambar QR</button><input type="file" id="photo"  accept="image/*" capture="environment" hidden><video id="video" playsinline muted hidden></video></div></div></div>',
   )
-  $('#server').value = inviteServer || localStorage.server || (web ? location.origin : '')
+  const field = $('#server'),
+    info = $('#connection')
+  let loading = true,
+    lookup
+  function changeServer(base) {
+    loading = false
+    field.value = base
+    info.textContent = base
+      ? 'Server • ' + base
+      : 'Server publik belum tersedia. Buka game dari tautan web atau pindai QR host.'
+  }
+  if (chosen || !android) changeServer(chosen || location.origin)
+  else
+    lookup = defaultServer().then((base) => {
+      if (field.isConnected && loading) changeServer(base)
+    })
+  field.oninput = () => changeServer(field.value)
+  async function online(msg) {
+    if (loading) {
+      info.textContent = 'Menunggu alamat server…'
+      await lookup
+      if (!field.isConnected) return
+    }
+    if (!field.value.trim()) {
+      $('#advanced').open = true
+      return notice('Server online belum aktif. Anda masih bisa bermain lewat hotspot.')
+    }
+    connect(msg, field.value)
+  }
   $('#code').value = code
   if (code) $('#code').scrollIntoView({ block: 'center' })
-  $('#quick').onclick = () => connect({ type: 'quick' }, $('#server').value)
+  $('#quick').onclick = () => online({ type: 'quick' })
   function create(local) {
     const msg = {
       type: 'create',
@@ -516,16 +568,20 @@ function multi(mode = '') {
       limit: +$('#limit').value,
     }
     if (local) host(msg)
-    else connect(msg, $('#server').value)
+    else online(msg)
   }
   $('#create').onclick = () => create(false)
-  if (android) $('#lan').onclick = () => create(true)
+  if (android)
+    $('#lan').onclick = () => {
+      loading = false
+      create(true)
+    }
   function parse(raw) {
     try {
       const url = new URL(raw)
       let val = url.searchParams.get('room')
       if (!val) throw Error()
-      $('#server').value = address(url.href)
+      changeServer(address(url.href))
       $('#code').value = val.toUpperCase()
       notice('Undangan terbaca. Periksa alamat lalu gabung.')
       return true
@@ -539,7 +595,7 @@ function multi(mode = '') {
     if (value.includes('://') && !parse(value)) return
     const code = $('#code').value.trim().toUpperCase()
     if (!/^[A-Z2-9]{6}$/.test(code)) return notice('Masukkan kode 6 karakter.')
-    connect({ type: 'join', code }, $('#server').value)
+    online({ type: 'join', code })
   }
   const canvas = document.createElement('canvas'),
     ctx = canvas.getContext('2d', { willReadFrequently: true })
@@ -643,7 +699,7 @@ function host(msg) {
     if (localHost) connect(msg, 'http://' + ip + ':8787', true)
   }, 450)
 }
-function connect(msg, base, lan = false) {
+function connect(msg, base, lan = false, started = Date.now()) {
   if (!base) return notice('Masukkan alamat server terlebih dahulu.')
   let ws
   try {
@@ -657,23 +713,35 @@ function connect(msg, base, lan = false) {
   scan = null
   socket = ws
   ping = 0
-  shell('Menghubungkan…', '<p>Menunggu server balap.</p>', () => multi())
-  const timer = setTimeout(() => {
-    if (ws === socket && ws.readyState !== 1) {
-      multi()
-      notice('Server belum merespons.')
-    }
-  }, 18000)
+  const renderHost = serverURL.endsWith('.onrender.com')
+  let opened = false
+  const wait = renderHost
+    ? 'Server gratis mungkin sedang tidur. Koneksi akan dicoba ulang otomatis hingga 90 detik.'
+    : 'Menunggu server balap.'
+  shell('Menghubungkan…', '<p>' + wait + '</p>', () => multi())
+  const timer = setTimeout(
+    () => {
+      if (ws === socket && !opened) ws.close()
+    },
+    renderHost ? Math.max(1, 90000 - (Date.now() - started)) : 18000,
+  )
   ws.onopen = () => {
+    opened = true
     clearTimeout(timer)
     send(msg.type, { ...msg, name: player, car })
     heartbeat = setInterval(() => send('ping', { at: Date.now() }), 1800)
   }
   ws.onclose = () => {
-    if (ws === socket) {
-      multi()
-      notice('Koneksi terputus. Periksa alamat server.')
+    clearTimeout(timer)
+    if (ws !== socket) return
+    if (!opened && renderHost && Date.now() - started < 86000) {
+      retry = setTimeout(() => {
+        if (ws === socket) connect(msg, base, lan, started)
+      }, 3000)
+      return
     }
+    multi()
+    notice(opened ? 'Koneksi terputus. Silakan gabung ulang.' : 'Server belum merespons. Coba lagi nanti.')
   }
   ws.onmessage = (e) => {
     let m
@@ -735,11 +803,11 @@ function connect(msg, base, lan = false) {
     }
     if (m.type === 'pong') ping = Date.now() - m.at
     if (m.type === 'room') {
-      if (!lan) localStorage.server = serverURL
+      if (!lan && cloudOrigin(serverURL)) localStorage.onlineServer = serverURL
       lobby(m)
     }
     if (m.type === 'start') {
-      if (!lan) localStorage.server = serverURL
+      if (!lan && cloudOrigin(serverURL)) localStorage.onlineServer = serverURL
       launch(m.game, true)
     }
     if (m.type === 'sync') live?.sync(m, ping)
@@ -936,6 +1004,8 @@ function results(game, online) {
   if (!online) $('#again').onclick = () => launch(single(game.opt, { ...car, name: player }), false)
 }
 if (android) {
+  window.apexInvitation = acceptInvitation
+  acceptInvitation()
   $('#splash').hidden = false
   setTimeout(() => ($('#splash').hidden = true), 2650)
 }

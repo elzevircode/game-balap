@@ -17,7 +17,7 @@ Game balap 3D bergaya arcade karya Peter untuk browser dan Android. Tampilan dan
 
 ## Online dan hotspot
 
-- **Online** memerlukan satu server bersama. APK memerlukan alamat server di menu **Multiplayer**. Gunakan URL HTTPS server tepercaya untuk internet. Pada web, alamat awal mengikuti halaman. **Cari lawan acak** memasangkan dua pemain dari antrean di server yang sama.
+- **Online** memerlukan satu server bersama. Web menggunakan server halaman yang sedang dibuka. APK 1.1 mengambil alamat HTTPS dari direktori resmi saat membuka **Multiplayer** atau mencari lawan. Jika belum ada alamat resmi, buka tautan web Render atau ngrok di HP, lalu ketuk **Buka di APK**. Periksa nama server sebelum bergabung. APK mengingat alamat online yang berhasil dipakai dan tidak menggantinya dengan alamat hotspot. Gunakan **Server lain atau LAN** hanya untuk mengganti tujuan secara manual. **Cari lawan acak** memasangkan dua pemain dari antrean di server yang sama.
 - **Room** berisi 2–10 pemain. Host menentukan waktu, lalu lintas, dan performa setara atau sesuai mobil. Bagikan kode, tautan atau QR. Jika dua cat bodi sama, server memilih warna lain untuk pendatang. Semua pemain termasuk host menekan **Siap**. Host menekan **Mulai** lalu memilih voting atau acak. Voting menunggu seluruh suara. Bila seri, server mengundi di antara pilihan teratas.
 - **Hotspot Android** bisa dipakai tanpa VPS. Aktifkan hotspot secara manual, sambungkan HP lain, lalu pilih **Multiplayer → Host hotspot** di APK host. Teman memindai QR dari menu APK atau menempel tautan ke kolom kode, lalu menekan **Gabung**. Host Android hanya melayani WebSocket pada port 8787. Tautan ini dipakai di APK, tidak menyajikan situs web. Jika IP yang dipilih tidak tepat, isi alamat gateway hotspot dengan port 8787 dan gunakan kode. Pertahankan aplikasi host di layar. Jaringan yang mengisolasi klien atau melarang koneksi masuk dapat menghambat mode ini.
 - **LAN laptop** bisa dipakai tanpa internet setelah instalasi. Jalankan server di laptop yang terhubung ke Wi-Fi atau hotspot yang sama. Gunakan alamat LAN yang dicetak server pada **semua perangkat**, termasuk browser host agar QR dapat dibuka teman. Izinkan TCP pada port tersebut di jaringan pribadi. Pada HTTP biasa, pilih gambar QR atau gunakan kode bila kamera browser tidak tersedia.
@@ -44,7 +44,13 @@ Buka http://localhost:3000/ di komputer yang menjalankan server. Port mengikuti 
 
 ### Hosting tanpa mengelola VPS
 
-[Deploy di Render](https://render.com/deploy?repo=https://github.com/elzevircode/game-balap) menggunakan render.yaml. Hubungkan repositori ke akun Render, pilih Blueprint, periksa paket gratis dan wilayah Singapura, lalu deploy satu web service. Jika paket atau wilayah tidak tersedia, periksa opsi dan harga sebelum lanjut. Buka URL HTTPS hasil deploy dan gunakan juga di APK. Layanan gratis bisa tidur ketika tidak aktif dan memerlukan waktu saat mulai lagi. GitHub Pages saja tidak menjalankan server WebSocket.
+[Deploy di Render](https://render.com/deploy?repo=https://github.com/elzevircode/game-balap) menggunakan render.yaml. Hubungkan repositori ke akun Render, pilih Blueprint, periksa paket gratis dan wilayah Singapura, lalu deploy satu web service. Jika paket atau wilayah tidak tersedia, periksa opsi dan harga sebelum lanjut. Buka URL HTTPS hasil deploy. Pastikan /healthz memberikan respons JSON dengan game apex-rush dan protocol 1. Setelah layanan tidur, APK mencoba membuka koneksi Render selama maksimal 90 detik. GitHub Pages saja tidak menjalankan server WebSocket.
+
+### Alamat otomatis untuk semua pemain
+
+Pemilik repositori dapat mengaktifkan alamat bawaan dengan mengisi properti `server` di [online.json](online.json) menggunakan origin HTTPS publik yang sudah diuji, tanpa path, port tambahan, token atau kata sandi. Nilai `null` berarti alamat global belum ditentukan. Aplikasi resmi mengambil konfigurasi dari cabang main milik elzevircode/game-balap melalui HTTPS. GitHub bisa menyimpan versi lama selama beberapa menit. Jika alamat berubah, perbarui file tersebut tanpa membangun ulang APK. Hanya domain layanan Render dan ngrok yang didukung untuk deteksi otomatis. Undangan dari web dapat dibuka lewat **Buka di APK** untuk langsung memilih server dan mengisi kode room.
+
+Untuk ngrok, jalankan server dan agen ngrok yang sudah diautentikasi di mesin yang sama. Jalankan `ngrok http 3000` di terminal kedua, lalu gunakan alamat HTTPS yang diberikan. Situs hanya tersedia selama mesin, server dan tunnel tetap berjalan. Simpan authtoken hanya di mesin host. Jangan memasukkan token ke APK, GitHub atau alamat undangan.
 
 ## Build APK dari sumber
 

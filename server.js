@@ -19,6 +19,11 @@ const types = {
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname
+    if (path === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify({ game: 'apex-rush', protocol: 1 }))
+      return
+    }
     const file = resolve(root, '.' + (path === '/' ? '/index.html' : path))
     if (!file.startsWith(root + sep)) throw Error()
     const target = path === '/ApexRush.apk' ? resolve('release/ApexRush.apk') : file

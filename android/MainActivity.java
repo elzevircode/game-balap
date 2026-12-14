@@ -22,6 +22,43 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private WebView page;
     private ValueCallback<Uri[]> image;
+    private volatile String invitation;
+    private static final String DIRECTORY =
+        "https://raw.githubusercontent.com/elzevircode/game-balap/main/online.json";
+
+    // Only a small JSON response can enter the bundled UI, never remote HTML or scripts.
+    private WebResourceResponse directory(){
+        HttpURLConnection connection=null;
+        try {
+            connection=(HttpURLConnection)new URL(DIRECTORY).openConnection();
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(2200);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            if(connection.getResponseCode()==200){
+                try(InputStream in=connection.getInputStream()){
+                    ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                    byte[] buf=new byte[256];
+                    int n;
+                    while((n=in.read(buf))!=-1){
+                        if(bytes.size()+n>1024)throw new IOException("Oversized directory");
+                        bytes.write(buf,0,n);
+                    }
+                    return new WebResourceResponse("application/json","UTF-8",
+                        new ByteArrayInputStream(bytes.toByteArray()));
+                }
+            }
+        }catch(IOException ignored){}
+        finally{if(connection!=null)connection.disconnect();}
+        return new WebResourceResponse("application/json","UTF-8",503,"Unavailable",null,null);
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(Intent.ACTION_VIEW.equals(intent.getAction())){
+            invitation=intent.getDataString();
+            page.evaluateJavascript("window.apexInvitation?.()",null);
+        }
+    }
     private final LocalNetwork lan = new LocalNetwork();
 
     private void fullscreen() {
@@ -34,6 +71,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        invitation=getIntent().getDataString();
         fullscreen();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         page = new WebView(this);
@@ -62,6 +100,7 @@ public class MainActivity extends Activity {
                 Uri uri=req.getUrl();
                 String path=uri.getPath();
                 if("apex.local".equals(uri.getHost()) && path!=null && !path.contains("..")){
+                    if("/online.json".equals(path) && !req.isForMainFrame())return directory();
                     String mime=path.endsWith(".js")?"text/javascript":path.endsWith(".html")?"text/html":
                         path.endsWith(".css")?"text/css":path.endsWith(".woff2")?"font/woff2":
                         path.endsWith(".webp")?"image/webp":path.endsWith(".png")?"image/png":
@@ -123,6 +162,11 @@ public class MainActivity extends Activity {
                 if(server!=null && !isDestroyed())
                     page.evaluateJavascript("window.lanEvent("+id+","+(payload==null?"null":JSONObject.quote(payload))+")",null);
             });
+        }
+        @JavascriptInterface public synchronized String takeInvitation(){
+            String value=invitation;
+            invitation=null;
+            return value;
         }
         @JavascriptInterface public void camera(){
             runOnUiThread(()->{
