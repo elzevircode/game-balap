@@ -1705,3 +1705,115 @@ body {
     max-width: 65%;
   }
 }
+
+.mixRow {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.mixRow input {
+  grid-column: 1/-1;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--gold);
+}
+.mixRow output {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+#listen {
+  min-height: 44px;
+  letter-spacing: 0.04em;
+}
+.gauge {
+  min-width: 184px;
+  filter: drop-shadow(0 3px 8px #000a);
+}
+.gauge .speedRow,
+.gauge .units {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.gauge .speed {
+  border: 0;
+  margin: 0 0 4px;
+  line-height: 0.94;
+  padding: 0;
+}
+.gauge .units {
+  font: 700 12px Barlow;
+  letter-spacing: 0.09em;
+}
+.units b {
+  color: var(--gold);
+}
+#gear {
+  background: var(--gold);
+  color: #070909;
+  min-width: 40px;
+  padding: 2px 8px;
+  text-align: center;
+  text-shadow: none;
+  font: italic 900 34px Display;
+  clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+}
+.gauge .revs {
+  background: #ffffff47;
+  height: 9px;
+  transform: skewX(-14deg);
+  mask-image: repeating-linear-gradient(90deg, black 0 4%, transparent 4% 5%);
+  margin: 0 0 6px;
+}
+.revs i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #fff, #ffca32 59%, #ff6b19 78%, #ff2833 95%);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+#hud .raceTime {
+  background: linear-gradient(90deg, transparent, #05081188, transparent);
+  padding: 8px 12px;
+}
+.raceTime .display {
+  font-variant-numeric: tabular-nums;
+}
+.raceTop .progress {
+  margin-block: 7px;
+}
+.touchOn .gauge {
+  min-width: 108px;
+}
+.touchOn #gear {
+  font-size: 22px;
+  min-width: 27px;
+  padding: 1px 5px;
+}
+.touchOn .gauge .units {
+  font-size: 9px;
+}
+.touchOn .revs {
+  height: 5px;
+}
+@media (max-height: 530px), (max-width: 680px) {
+  .gauge {
+    min-width: 108px;
+  }
+  #gear {
+    font-size: 22px;
+    min-width: 27px;
+    padding: 1px 5px;
+  }
+  .gauge .units {
+    font-size: 9px;
+  }
+  .gauge .revs {
+    height: 5px;
+  }
+  #hud .raceTime {
+    padding: 0 3px;
+  }
+  #hud .raceTime .display {
+    font-size: 23px;
+  }
+}
