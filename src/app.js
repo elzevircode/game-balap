@@ -1,3 +1,5 @@
+import { asset } from './assets.js'
+import directory from '../online.json'
 import { appLink, cloudOrigin, discover, readLink } from './online.js'
 import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -13,6 +15,12 @@ import { $, icon, btn, round, eyebrow, select, check, notice, time } from './ui.
 
 const view = $('#view'),
   android = window.ApexLAN,
+  pages = location.hostname === 'elzevircode.github.io',
+  standalone =
+    !!window.apexFiles ||
+    location.protocol === 'file:' ||
+    (location.hostname === '127.0.0.1' && location.port === '38541'),
+  webServer = standalone || pages ? directory.server : location.origin,
   invite = new URLSearchParams(location.search)
 let player = localStorage.apexUser || sessionStorage.apexUser,
   car,
@@ -21,7 +29,17 @@ let player = localStorage.apexUser || sessionStorage.apexUser,
   choice = 0,
   level = 2,
   traffic = true
-let opts = { fps: 60, res: 100, control: 'auto', mirror: false, size: 72, inset: 4, bottom: 7, pov: 0 }
+let opts = {
+  fps: 60,
+  res: 100,
+  control: 'auto',
+  mirror: false,
+  size: 72,
+  inset: 4,
+  bottom: 7,
+  pov: 0,
+  blur: true,
+}
 const defaults = { ...opts }
 const carKey = () => 'car.' + player,
   prefKey = () => 'pref.' + player
@@ -31,10 +49,10 @@ const save = (key, value) => localStorage.setItem(key, JSON.stringify(value))
 const slides = ['apex', 'night', 'red']
 const pad = (i) => String(i).padStart(2, '0')
 let pending = invite.get('room') || '',
-  inviteServer = pending && !android ? location.origin : ''
+  inviteServer = pending && !android ? webServer : ''
 function launchLink(room = pending) {
-  const link = appLink(location.origin, room)
-  if (!link || android) return ''
+  const link = appLink(webServer, room)
+  if (!link || android || standalone) return ''
   return '<a class="apkLink" href="' + link + '">Buka di APK</a>'
 }
 function acceptInvitation() {
@@ -46,17 +64,23 @@ function acceptInvitation() {
   if (player && car) multi()
 }
 const defaultServer = () =>
-  android ? discover(localStorage.onlineServer || localStorage.server) : Promise.resolve(location.origin)
+  android
+    ? discover(localStorage.onlineServer || localStorage.server || directory.server)
+    : Promise.resolve(webServer)
 
-function render(html, mode = 'panel') {
+let screenId
+function render(html, mode = 'panel', screen = mode) {
+  const same = screenId === screen,
+    y = window.scrollY
+  screenId = screen
   cleanup?.()
   cleanup = null
   document.body.className = mode
   view.innerHTML = html
-  view.style.animation = 'none'
-  view.offsetHeight
-  view.style.animation = ''
-  window.scrollTo(0, 0)
+  if (!same) {
+    view.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 230 })
+    document.scrollingElement.scrollTop = 0
+  } else if (window.scrollY !== y) document.scrollingElement.scrollTop = y
   header()
 }
 function header() {
@@ -104,6 +128,8 @@ function shell(title, content, back = menu, tag = 'Apex Rush') {
       '</h2></div>' +
       content +
       '</div>',
+    'panel',
+    title.split(' • ')[0],
   )
   $('#back').onclick = () => back()
 }
@@ -111,23 +137,40 @@ function home(html) {
   render(
     '<div class="home"><section class="access">' +
       html +
-      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v1.1</span></div>' +
-      (android ? '' : '<a href="./ApexRush.apk" download>' + icon('download') + ' Unduh APK</a>') +
+      '</section></div><div class="showcase"></div><footer class="foot"><div class="row"><span>Developed by <b>Peter</b></span><span>v2.0</span></div>' +
+      (android || standalone
+        ? ''
+        : '<div class="row downloads"><a href="https://raw.githubusercontent.com/elzevircode/game-balap/main/release/ApexRush.exe" download>' +
+          icon('download') +
+          ' Windows</a><a href="' +
+          (pages
+            ? 'https://raw.githubusercontent.com/elzevircode/game-balap/main/release/ApexRush.apk'
+            : './ApexRush.apk') +
+          '" download>' +
+          icon('download') +
+          ' Android</a></div>') +
       '</footer>',
     'front',
+    html.includes('id="solo"') ? 'menu' : 'auth',
   )
   if (launchLink()) $('.foot').insertAdjacentHTML('beforeend', launchLink())
   showcase(0)
 }
 function showcase(step) {
   slide = (slide + 3 + step) % 3
-  $('#scenery').style.setProperty('--bg', 'url(art/' + slides[slide] + '.webp)')
+  $('#scenery').style.setProperty('--bg', 'url(' + asset('art/' + slides[slide] + '.webp') + ')')
   $('.showcase').innerHTML =
-    '<div><div class="tag">' +
+    '<div class="caption"><div class="tag"><strong>' +
+    pad(slide + 1) +
+    '</strong>' +
     slides.map((_, i) => '<i class="' + (i === slide ? 'on' : '') + '"></i>').join('') +
-    '</div><h3>' +
-    cars[slide][0] +
-    '</h3></div><div class="row">' +
+    '03</div><h3>' +
+    cars[slide][0].replace(/ (\S+)$/, ' <em>$1</em>') +
+    '</h3><div class="specs">' +
+    cars[slide][1] +
+    ' KM/J <i></i> ' +
+    ['3.8L V8', '8.0L W16', '3.9L V8'][slide] +
+    ' <i></i> TWIN TURBO</div></div><div class="row">' +
     round('left', 'Mobil sebelumnya', 'prev') +
     round('right', 'Mobil berikutnya', 'next') +
     '</div>'
@@ -166,8 +209,12 @@ function auth(register = false) {
       btn('submitBtn', title) +
       '</form>',
   )
-  $('#login').onclick = () => auth()
-  $('#register').onclick = () => auth(true)
+  $('#login').onclick = () => {
+    if (register) auth()
+  }
+  $('#register').onclick = () => {
+    if (!register) auth(true)
+  }
   $('#eye').onclick = () => {
     let input = $('#password'),
       hidden = input.type === 'password'
@@ -256,7 +303,7 @@ function settings() {
       opts.bottom +
       '"></label><label class="field">Jarak dari tepi<input type="range" id="inset" min="1" max="13" value="' +
       opts.inset +
-      '"></label><p>W / ↑ gas, S / ↓ atau spasi rem, A D / ← → belok, C kamera, H klakson, Esc menu.</p></div><div class="card stack"><h3>Tampilan</h3>' +
+      '"></label><p>W / ↑ gas, S / ↓ rem, spasi atau Shift + belok untuk drift, A D / ← → belok, C kamera, H klakson, Esc menu.</p></div><div class="card stack"><h3>Tampilan</h3>' +
       select('fps', 'Batas FPS', numbers([24, 30, 45, 60, 90, 120, 144], ' FPS'), opts.fps) +
       select(
         'res',
@@ -265,6 +312,7 @@ function settings() {
           [50, 'Hemat • 50%'],
           [75, 'Seimbang • 75%'],
           [100, 'Tinggi • hingga Full HD'],
+          [150, 'Ultra • hingga 4K'],
         ],
         opts.res,
       ) +
@@ -274,6 +322,7 @@ function settings() {
         ['Kejar', 'Jauh', 'Kokpit', 'Kap mesin', 'Lihat belakang'].map((s, i) => [i, s]),
         opts.pov,
       ) +
+      check('blur', 'Motion blur saat melaju', opts.blur) +
       btn('save', 'Simpan') +
       '</div></div>',
   )
@@ -355,12 +404,18 @@ function garage() {
     for (const el of document.querySelectorAll('[data-paint]'))
       el.onclick = () => {
         spec.paint = el.dataset.paint
-        refresh()
+        $('#paint').value = spec.paint
+        document.querySelectorAll('[data-paint]').forEach((b) => b.classList.toggle('selected', b === el))
+        displayCar(spec)
       }
     for (const key in spec)
       if (key !== 'id')
         $('#' + key).onchange = (e) => {
           spec[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value
+          if (key === 'paint')
+            document
+              .querySelectorAll('[data-paint]')
+              .forEach((b) => b.classList.toggle('selected', b.dataset.paint === spec.paint))
           displayCar(spec)
         }
     $('#save').onclick = () => {
@@ -380,9 +435,9 @@ const tiles = (index, votes = []) =>
       ([title, place, length], i) =>
         '<button class="track ' +
         (index === i ? 'selected' : '') +
-        '" style="background-image:linear-gradient(0deg,#050911ef,transparent 92%),url(art/track' +
-        i +
-        '.webp)" data-track="' +
+        '" style="background-image:linear-gradient(0deg,#050911ef,transparent 92%),url(' +
+        asset('art/env' + i + '.webp') +
+        ')" data-track="' +
         i +
         '"><span class="kicker gold">' +
         pad(i + 1) +
@@ -539,7 +594,7 @@ function multi(mode = '') {
       ? 'Server • ' + base
       : 'Server publik belum tersedia. Buka game dari tautan web atau pindai QR host.'
   }
-  if (chosen || !android) changeServer(chosen || location.origin)
+  if (chosen || !android) changeServer(chosen || webServer)
   else
     lookup = defaultServer().then((base) => {
       if (field.isConnected && loading) changeServer(base)
@@ -558,7 +613,7 @@ function multi(mode = '') {
     connect(msg, field.value)
   }
   $('#code').value = code
-  if (code) $('#code').scrollIntoView({ block: 'center' })
+  if (code) $('#code').focus({ preventScroll: true })
   $('#quick').onclick = () => online({ type: 'quick' })
   function create(local) {
     const msg = {
@@ -827,7 +882,6 @@ function lobby(m) {
     )
   const tag = 'Room • ' + m.code
   if (m.phase === 'vote') {
-    const top = $('.track') ? window.scrollY : 0
     shell(
       'Vote lintasan • ' + m.players.filter((p) => p.vote != null).length + '/' + m.players.length,
       '<div class="stack"><p>Suara terbanyak menang. Jika seri, lintasan teratas akan diundi.</p>' +
@@ -840,7 +894,6 @@ function lobby(m) {
       tag,
     )
     bindTiles((track) => send('ballot', { track }))
-    window.scrollTo(0, top)
     return
   }
   if (m.phase === 'choose') {
@@ -913,6 +966,7 @@ function lobby(m) {
     try {
       await navigator.clipboard.writeText(link)
     } catch {
+      $('#link').focus({ preventScroll: true })
       $('#link').select()
       if (!document.execCommand('copy')) return notice('Salin tautan yang dipilih.')
     }
@@ -983,10 +1037,26 @@ function results(game, online) {
     menu,
     tracks[game.opt.track][0],
   )
+  $('.shell').classList.add('results')
+  const ribbons = Array.from(
+    { length: 56 },
+    (_, i) =>
+      '<i style="left:' +
+      ((i * 37) % 100) +
+      '%;animation-delay:' +
+      (i % 13) * 0.13 +
+      's;animation-duration:' +
+      (1.4 + (i % 7) * 0.25) +
+      's"></i>',
+  ).join('')
   $('#garage').classList.add('winner')
   $('#garage').insertAdjacentHTML(
     'beforeend',
-    '<img class="driver" src="./art/driver.webp" alt="Pembalap pemenang">',
+    '<div class="confetti">' +
+      ribbons +
+      '</div><div class="medal">01</div><img class="driver" src="' +
+      asset('art/driver.webp') +
+      '" alt="Pembalap pemenang">',
   )
   displayCar(first)
   $('#home').onclick = menu
@@ -997,7 +1067,9 @@ function results(game, online) {
         $('.driver').hidden = p !== first
         $('#garage').classList.toggle('winner', p === first)
         displayCar(p)
-        $('#garage').scrollIntoView({ behavior: 'smooth', block: 'center' })
+        document
+          .querySelectorAll('.inspect')
+          .forEach((b) => b.closest('tr').classList.toggle('viewing', b === el))
         notice(p.name + ' • ' + cars[p.id][0])
       }),
   )
@@ -1009,7 +1081,8 @@ if (android) {
   $('#splash').hidden = false
   setTimeout(() => ($('#splash').hidden = true), 2650)
 }
-if (!android && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.warn)
+if (!android && !standalone && 'serviceWorker' in navigator)
+  navigator.serviceWorker.register('./sw.js').catch(console.warn)
 if (player && validName(player) && get(account(player), null)) enter()
 else {
   player = null

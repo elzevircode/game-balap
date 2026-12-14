@@ -1,4 +1,4 @@
-import { clamp, ranks, tick, drive, tracks } from './game.js'
+import { road, clamp, ranks, tick, drive, tracks } from './game.js'
 import { world } from './graphics.js'
 import { raceAudio, rev, tone, horn, sample } from './audio.js'
 import { $, btn, icon, round, time, notice } from './ui.js'
@@ -44,7 +44,7 @@ export function play(game, name, settings, send, exit, finish) {
     round('cam', 'Ubah kamera') +
     round(send ? 'close' : 'pause', 'Menu balap', 'pause') +
     '</div></div>' +
-    '<div class="count"></div><div class="gauge"><div class="speed"></div><div class="kicker gold">km/j</div></div><div class="help">W A S D &nbsp; Mengemudi　 C &nbsp; Kamera　 H &nbsp; Klakson　 Esc &nbsp; Menu</div>' +
+    '<div class="count"></div><div id="driftHud"></div><div id="mini"><canvas width="210" height="280"></canvas></div><div class="gauge"><div class="speed"></div><div class="kicker gold">km/j</div></div><div class="help">W A S D &nbsp; Mengemudi　 Spasi &nbsp; Drift　 C &nbsp; Kamera　 H &nbsp; Klakson　 Esc &nbsp; Menu</div>' +
     '<div class="touch" style="' +
     (settings.mirror ? 'right' : 'left') +
     ':var(--inset)">' +
@@ -57,7 +57,7 @@ export function play(game, name, settings, send, exit, finish) {
         '</button>') +
     '</div><div class="touch" style="' +
     (settings.mirror ? 'left' : 'right') +
-    ':var(--inset)"><button data-key="brake">REM</button><button data-key="gas">GAS</button></div><div class="overlay" hidden><div class="stack"><h2>' +
+    ':var(--inset)"><button data-key="drift">DRIFT</button><button data-key="brake">REM</button><button data-key="gas">GAS</button></div><div class="overlay" hidden><div class="stack"><h2>' +
     (send ? 'Balapan tetap berjalan' : 'Jeda') +
     '</h2>' +
     btn('resume', 'Lanjutkan') +
@@ -69,7 +69,35 @@ export function play(game, name, settings, send, exit, finish) {
     bar = $('#bar'),
     pct = $('#pct'),
     count = $('.count'),
-    net = $('#net')
+    net = $('#net'),
+    driftHud = $('#driftHud'),
+    map = $('#mini canvas').getContext('2d')
+  function radar() {
+    const i = game.opt.track,
+      offset = road(i, me.s)
+    const x = (s) => 105 + clamp((road(i, s) - offset) * 0.82, -95, 95)
+    map.clearRect(0, 0, 210, 280)
+    map.beginPath()
+    for (let d = -55; d <= 225; d += 4) map.lineTo(x(me.s + d), 225 - d)
+    for (const [width, color] of [
+      [17, '#03071599'],
+      [10, '#fff9'],
+    ]) {
+      map.lineWidth = width
+      map.strokeStyle = color
+      map.stroke()
+    }
+    for (const p of [...racers].reverse()) {
+      if (p.left) continue
+      map.beginPath()
+      map.arc(x(p.s) + p.x, 225 - (p.s - me.s), p === me ? 10 : 6, 0, Math.PI * 2)
+      map.lineWidth = 3
+      map.strokeStyle = '#08121b'
+      map.stroke()
+      map.fillStyle = p === me ? '#ffbe0a' : p.paint
+      map.fill()
+    }
+  }
   function change() {
     pov = (pov + 1) % 5
     notice(['Kejar', 'Jauh', 'Kokpit', 'Kap mesin', 'Lihat belakang'][pov])
@@ -99,11 +127,11 @@ export function play(game, name, settings, send, exit, finish) {
   $('#resume').onclick = pause
   $('#quit').onclick = exit
   listen(window, 'keydown', (e) => {
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     if (e.repeat) return
     if (e.code === 'Escape') pause()
     if (e.code === 'KeyC') change()
     if (e.code === 'KeyH') honk()
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     keys.add(e.code)
   })
   listen(window, 'keyup', (e) => keys.delete(e.code))
@@ -113,6 +141,7 @@ export function play(game, name, settings, send, exit, finish) {
   })
   for (const el of hud.querySelectorAll('[data-key]')) {
     el.onpointerdown = (e) => {
+      e.preventDefault()
       el.setPointerCapture(e.pointerId)
       held.set(e.pointerId, el.dataset.key)
       el.classList.add('down')
@@ -151,7 +180,8 @@ export function play(game, name, settings, send, exit, finish) {
     const down = (control, ...keyboard) =>
       +[...held.values()].includes(control) || +keyboard.some((k) => keys.has(k))
     input.gas = down('gas', 'KeyW', 'ArrowUp')
-    input.brake = down('brake', 'KeyS', 'ArrowDown', 'Space')
+    input.brake = down('brake', 'KeyS', 'ArrowDown')
+    input.drift = down('drift', 'Space', 'ShiftLeft', 'ShiftRight')
     input.steer = analogValue || down('right', 'KeyD', 'ArrowRight') - down('left', 'KeyA', 'ArrowLeft')
   }
   function sync(m, ms) {
@@ -163,6 +193,7 @@ export function play(game, name, settings, send, exit, finish) {
     m.rows.forEach(([s, x, v, vx, top, hit, finish, left], i) => {
       const p = racers[i]
       Object.assign(p, { top, hit, finish, left })
+      if (p !== me && Number.isFinite(m.slides?.[i])) p.slip = clamp(m.slides[i], -0.65, 0.65)
       targets.set(p, { s: s + v * Math.min(0.13, ping / 2000), x, v, vx })
     })
   }
@@ -216,15 +247,26 @@ export function play(game, name, settings, send, exit, finish) {
         if (n !== oldCount) {
           oldCount = n
           count.textContent = n
+          if (n)
+            count.animate?.(
+              [
+                { opacity: 0, transform: 'scale(1.8)' },
+                { opacity: 1, transform: 'scale(1)', offset: 0.22 },
+                { opacity: 0.95, transform: 'scale(.9)' },
+              ],
+              { duration: 850 },
+            )
           if (n) tone(n === 'GAS!' ? 960 : 440, 0.38, 'square', 0.12)
         }
         if (send) net.textContent = now - serverAt > 1200 ? 'Koneksi…' : ping ? ping + ' ms' : 'Online'
         if (me.hit > 0 && wasHit <= 0) sample('impact')
         wasHit = me.hit
-        if (input.brake && me.v > 18 && now - skidTime > 700) {
+        if ((input.brake || Math.abs(me.slip) > 0.12) && me.v > 18 && now - skidTime > 700) {
           sample('skid', 0.24)
           skidTime = now
         }
+        radar()
+        driftHud.textContent = Math.abs(me.slip) > 0.12 ? 'DRIFT  ' + Math.floor(me.driftMeters) + ' M' : ''
         rev(me.v, input.gas)
         const ratio = clamp((me.s / game.length) * 100, 0, 100)
         bar.style.width = ratio + '%'

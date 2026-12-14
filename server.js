@@ -25,6 +25,8 @@ const types = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.ogg': 'audio/ogg',
+  '.glb': 'model/gltf-binary',
+  '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
   '.apk': 'application/vnd.android.package-archive',
 }

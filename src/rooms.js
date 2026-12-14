@@ -152,6 +152,7 @@ export function createHub() {
             steer: clamp(+m.steer || 0, -1, 1),
             gas: +!!m.gas,
             brake: +!!m.brake,
+            drift: +!!m.drift,
           }
         }
       },
@@ -175,6 +176,7 @@ export function createHub() {
             type: 'sync',
             t: g.t,
             cutoff: g.cutoff,
+            slides: g.list.filter((p) => !p.traffic).map((p) => +p.slip.toFixed(3)),
             rows: g.list
               .filter((p) => !p.traffic)
               .map((p) => [

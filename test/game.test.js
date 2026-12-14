@@ -148,3 +148,40 @@ test('a lone player can invite others again if the other player leaves before la
   assert.equal(a.room.players[0].vote, undefined)
   assert.equal(a.start, undefined)
 })
+
+test('drift requires speed, keeps lateral momentum, then regains grip', () => {
+  const opt = { track: 1, limit: 60, equal: true }
+  const [driver] = initRace(opt, [{ name: 'Peter', ...ride(0) }]).list
+  const turn = { gas: 1, steer: 1, brake: 0, drift: 1 }
+  drive(driver, turn, opt, 0.02)
+  assert.equal(driver.slip, 0)
+  driver.v = 48
+  for (let j = 0; j < 20; j++) drive(driver, turn, opt, 0.02)
+  assert.ok(driver.slip > 0.42)
+  assert.ok(driver.driftMeters > 10)
+  const vx = driver.vx
+  drive(driver, { ...turn, steer: -1 }, opt, 0.02)
+  assert.ok(driver.vx > 0 && driver.vx < vx)
+  for (let j = 0; j < 60; j++) drive(driver, { ...turn, drift: 0, steer: 0 }, opt, 0.02)
+  assert.ok(Math.abs(driver.slip) < 0.01)
+  assert.ok(Math.abs(driver.vx) < 3)
+})
+test('authoritative slide angle is sent beside compatible eight-value rows', () => {
+  const {
+    hub,
+    users: [a, b],
+  } = fixtures(2)
+  a.send('create')
+  b.send('join', { code: a.room.code })
+  a.send('ready')
+  b.send('ready')
+  a.send('choose')
+  a.send('random')
+  for (let i = 0; i < 400; i++) {
+    if (i % 10 === 0) a.send('input', { gas: 1, steer: 0.5, drift: 1 })
+    hub.step()
+  }
+  assert.ok(a.sync.slides[0] > 0.1)
+  assert.deepEqual(a.sync.slides, b.sync.slides)
+  assert.ok(a.sync.rows.every((row) => row.length === 8))
+})

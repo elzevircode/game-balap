@@ -1,3 +1,4 @@
+import { asset } from './assets.js'
 let ctx,
   out,
   engine,
@@ -13,7 +14,7 @@ export function startAudio() {
     out.connect(ctx.destination)
     out.gain.value = muted ? 0 : 0.55
     for (const name of ['engine', 'impact', 'skid'])
-      fetch('./audio/' + name + '.ogg')
+      fetch(asset('./audio/' + name + '.ogg'))
         .then((r) => r.arrayBuffer())
         .then((b) => ctx.decodeAudioData(b))
         .then((b) => {
@@ -100,5 +101,8 @@ export function rev(v, gas) {
   volume.gain.setTargetAtTime(gas ? 0.8 : 0.29, ctx.currentTime, 0.08)
 }
 export function fanfare() {
+  tone(165, 1.4, 'sine', 0.6, 0, 42)
+  for (let j = 0; j < 4; j++) tone(110, 0.2, 'triangle', 0.42, j * 0.27, 52)
+  for (const hz of [293.66, 440, 587, 740]) tone(hz, 2.1, 'triangle', 0.24, 0.94)
   ;[293.66, 369.99, 440, 587, 740, 880].forEach((f, i) => tone(f, 1, 'triangle', 0.45, i * 0.135))
 }

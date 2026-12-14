@@ -1,3 +1,6 @@
+import { asset } from './assets.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { cars, tracks, road, height, clamp } from './game.js'
@@ -300,14 +303,189 @@ function makeCar(p, env, high = true) {
   ).rotation.x = -PI / 2
   return batch(g)
 }
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+const models = new Map()
+function model(file) {
+  if (!models.has(file))
+    models.set(
+      file,
+      loader.loadAsync(asset('./models/' + file + '.glb')).then(({ scene }) => scene),
+    )
+  return models.get(file)
+}
+// Body, glass, trim, wheel hubs and tyres are separate batches in the Godot export.
+function vehicle(p, env, high = true) {
+  if (p.id === 5 || p.traffic) return makeCar(p, env, high)
+  const root = new T.Group(),
+    fallback = makeCar(p, env, false)
+  root.add(fallback)
+  const file = high ? 'velocity' : 'velocity-low'
+  model(file)
+    .then((source) => {
+      if (root.userData.disposed) return
+      const body = source.clone(),
+        wheels = []
+      const metal = (color, metalness, roughness) =>
+        new T.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity: 1.15 })
+      const finishes = {
+        Paint: new T.MeshPhysicalMaterial({
+          color: p.paint,
+          metalness: 0.53,
+          roughness: 0.22,
+          clearcoat: 1,
+          clearcoatRoughness: 0.1,
+          envMapIntensity: 1.25,
+        }),
+        Trim: metal(p.trim, 0.42, 0.28),
+        Rim: metal(p.rim, 0.85, 0.18),
+        Tyre: metal(0x101114, 0.06, 0.68),
+        Caliper: metal(0xe0140d, 0.25, 0.35),
+        Glass: metal(p.glass, 0.64, 0.085),
+        Tail: basic(new T.Color(p.light).multiplyScalar(2.2)),
+        Beam: basic(new T.Color(0xdcf5ff).multiplyScalar(4)),
+      }
+      body.traverse((child) => {
+        if (!child.isMesh) return
+        const key = child.parent.name.split('_').pop()
+        child.material = finishes[key] || finishes.Trim
+        child.geometry.userData.shared = true
+      })
+      root.userData.tail = finishes.Tail
+      body.updateMatrixWorld(true)
+      for (const axle of ['Front', 'Rear'])
+        for (const d of ['L', 'R']) {
+          const name = 'Wheel' + axle + d
+          const tyre = body.getObjectByName(name + '_Tyre')
+          if (!tyre) continue
+          const pivot = new T.Group()
+          new T.Box3().setFromObject(tyre, true).getCenter(pivot.position)
+          body.add(pivot)
+          pivot.attach(tyre)
+          const rim = body.getObjectByName(name + '_Rim')
+          if (rim) pivot.attach(rim)
+          wheels.push(pivot)
+        }
+      if (p.wing) {
+        const h = 1.16 + (p.id % 3) * 0.058
+        for (const d of [-1, 1]) {
+          bar(body, finishes.Trim, [d * 0.55, 0.84, 1.66], [d * 0.55, h, 1.94], 0.043, 0.082)
+          box(body, finishes.Paint, d * 1.025, h + 0.025, 1.94, 0.028, 0.155, 0.36)
+        }
+        box(body, finishes.Trim, 0, h, 1.94, 2.05, 0.055, 0.31).rotation.x = -0.11
+      }
+      if (p.stripe) {
+        // Project wrap stripes in object space, conforming to all body panels.
+        finishes.Paint.onBeforeCompile = (shader) => {
+          shader.vertexShader =
+            'varying vec3 worldPoint;\n' +
+            shader.vertexShader.replace(
+              '#include <project_vertex>',
+              '#include <project_vertex>\nworldPoint = (modelMatrix * vec4(transformed,1.)).xyz;',
+            )
+          shader.fragmentShader =
+            'varying vec3 worldPoint; uniform mat4 toBody;\n' +
+            shader.fragmentShader.replace(
+              '#include <color_fragment>',
+              '#include <color_fragment>\nif(abs(abs((toBody * vec4(worldPoint,1.)).x)-.13)<.095)diffuseColor.rgb=vec3(.82);',
+            )
+          shader.uniforms.toBody = { value: body.matrixWorldInverse }
+        }
+        body.matrixWorldInverse = new T.Matrix4()
+        body.getObjectByName('Paint').traverse((o) => {
+          if (o.isMesh) o.onBeforeRender = () => body.matrixWorldInverse.copy(body.matrixWorld).invert()
+        })
+      }
+      const details = new T.Group()
+      const carbon = metal(0x090b0e, 0.35, 0.45)
+      const plate = tex(
+        surface(512, 144, (c, w, h) => {
+          c.fillStyle = '#11151b'
+          c.fillRect(0, 0, w, h)
+          c.strokeStyle = '#b1b6bb'
+          c.lineWidth = 8
+          c.strokeRect(6, 6, w - 12, h - 12)
+          c.fillStyle = '#ffbe08'
+          c.font = 'italic 900 109px sans-serif'
+          c.textAlign = 'center'
+          c.fillText('APEX', 256, 110)
+        }),
+      )
+      box(details, carbon, 0, 0.535, 2.176, 0.78, 0.285, 0.06)
+      mesh(details, new T.PlaneGeometry(0.53, 0.155), new T.MeshBasicMaterial({ map: plate }), 0, 0.54, 2.212)
+      box(details, carbon, 0, 0.754, 2.154, 1.25, 0.1, 0.048)
+      box(details, finishes.Tail, 0, 0.763, 2.18, 1.19, 0.023, 0.018)
+      for (const d of [-1, 1]) {
+        const vent = box(details, carbon, d * 0.675, 0.536, 2.148, 0.638, 0.247, 0.054)
+        vent.rotation.y = 0.14 * d
+        for (let j = 0; j < 3; j++)
+          bar(
+            details,
+            finishes.Trim,
+            [0.396 * d, 0.475 + j * 0.064, 2.22],
+            [0.966 * d, 0.475 + j * 0.064, 2.144],
+            0.018,
+          )
+        bar(details, carbon, [0.59 * d, 0.754, 2.15], [0.966 * d, 0.809, 2.043], 0.092, 0.09)
+        bar(details, finishes.Tail, [0.59 * d, 0.763, 2.19], [0.966 * d, 0.815, 2.088], 0.027, 0.039)
+        for (let j = 0; j < 2; j++) {
+          const x = d * (0.695 + j * 0.148)
+          mesh(
+            details,
+            new T.CylinderGeometry(0.074, 0.079, 0.19, 16),
+            finishes.Rim,
+            x,
+            0.275,
+            2.094,
+          ).rotation.x = PI / 2
+          mesh(details, new T.CircleGeometry(0.058, 16), basic(0x050507), x, 0.275, 2.192)
+        }
+        for (let j = 0; j < 3; j++)
+          box(details, carbon, d * (0.09 + j * 0.174), 0.248, 2.106, 0.029, 0.136, 0.24)
+        bar(details, carbon, [0.09 * d, 0.22, -2.146], [0.61 * d, 0.24, -2.06], 0.14, 0.115)
+      }
+      body.add(batch(details))
+      const variant = cars[p.id][3]
+      body.scale.set(
+        [1, 0.99, 0.97, 0.96, 1.03][variant],
+        [1, 1.075, 1, 1.09, 0.96][variant],
+        [1, 1.035, 0.985, 0.95, 1.035][variant],
+      )
+      const shade = tex(
+        surface(128, 128, (c) => {
+          const fill = c.createRadialGradient(64, 64, 0, 64, 64, 64)
+          fill.addColorStop(0, '#000f')
+          fill.addColorStop(0.63, '#000a')
+          fill.addColorStop(1, '#0000')
+          c.fillStyle = fill
+          c.fillRect(0, 0, 128, 128)
+        }),
+      )
+      mesh(
+        body,
+        new T.PlaneGeometry(3.35, 5.9),
+        new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }),
+        0,
+        0.037,
+        0,
+      ).rotation.x = -PI / 2
+      root.userData.wheels = wheels
+      root.remove(fallback)
+      dispose(fallback)
+      root.add(body)
+    })
+    .catch((err) => console.warn('GLB', err.message))
+  return root
+}
 function dispose(root) {
+  root.userData.disposed = true
   const resources = new Set()
   root.traverse((o) => {
     if (o.isInstancedMesh) resources.add(o)
-    if (o.geometry) resources.add(o.geometry)
+    o.userData.disposed = true
+    if (o.geometry && !o.geometry.userData.shared) resources.add(o.geometry)
     if (o.material) {
       resources.add(o.material)
-      if (o.material.map) resources.add(o.material.map)
+      for (const k of ['map', 'roughnessMap', 'normalMap']) if (o.material[k]) resources.add(o.material[k])
     }
   })
   resources.forEach((a) => a.dispose())
@@ -316,15 +494,19 @@ let renderer
 function setup(parent) {
   if (!renderer)
     renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.06
   parent.append(renderer.domElement)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(56, 1, 0.075, 1100),
     env = studio()
-  scene.add(new T.HemisphereLight(0xfff9ee, 0xa6acbc, 1.42))
+  scene.environment = env
+  scene.environmentIntensity = 0.84
+  scene.add(new T.HemisphereLight(0xfff9ee, 0x788399, 1.02))
   let sun = new T.DirectionalLight(0xffedce, 2.3)
   sun.position.set(34, 50, -44)
   scene.add(sun)
-  let rim = new T.DirectionalLight(0xc8e3ff, 1.1)
+  let rim = new T.DirectionalLight(0xc8e3ff, 0.85)
   rim.position.set(-20, 12, 10)
   scene.add(rim)
   function resize(scale = 1) {
@@ -332,7 +514,14 @@ function setup(parent) {
       h = parent.clientHeight
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.sqrt(2073600 / (w * h))) * scale)
+    const ratio = scale > 1 ? Math.max(1.5, devicePixelRatio) : devicePixelRatio * scale
+    renderer.setPixelRatio(
+      Math.min(
+        ratio,
+        Math.sqrt((scale > 1 ? 8294400 : 2073600) / (w * h)),
+        renderer.capabilities.maxTextureSize / Math.max(w, h),
+      ),
+    )
     renderer.setSize(w, h)
   }
   resize()
@@ -350,7 +539,8 @@ function setup(parent) {
 }
 export function showroom(parent, profile) {
   const { scene, camera, env, resize, close } = setup(parent)
-  const car = makeCar(profile, env)
+  const car = vehicle(profile, env)
+  const entered = performance.now()
   scene.add(car)
   let angle = -2.48,
     frame,
@@ -379,8 +569,14 @@ export function showroom(parent, profile) {
       return
     }
     last = now
-    const radius = Math.max(6, 8.8 / camera.aspect) * (parent.classList.contains('winner') ? 1.18 : 1)
-    camera.position.set(Math.sin(angle) * radius, 1.85, Math.cos(angle) * radius)
+    const podium = parent.classList.contains('winner')
+    const sweep = podium ? Math.max(0, 1 - (performance.now() - entered) / 2800) ** 3 : 0
+    const radius = Math.max(5.85, 8.65 / camera.aspect) * (podium ? 1.22 - 0.24 * sweep : 1)
+    camera.position.set(
+      Math.sin(angle - sweep * 2) * radius,
+      1.7 - sweep * 0.88,
+      Math.cos(angle - sweep * 2) * radius,
+    )
     camera.lookAt(0, 0.7, 0)
     if (parent.classList.contains('winner')) camera.translateX(-0.79)
     renderer.render(scene, camera)
@@ -395,34 +591,52 @@ export function showroom(parent, profile) {
     close()
   }
 }
-function asphalt(night) {
-  return tex(
-    surface(1024, 1024, (c, w, h) => {
-      const px = c.createImageData(w, h)
-      for (let i = 0; i < w * h; i++) {
-        const x = i % w,
-          q = night ? 33 : 77
-        const v = q + Math.random() * 29 - 16 + Math.cos((x + 1) / 20) * 3 + Math.sin(x / 43) * 5
-        px.data.set([v, v + 2, v + 6, 255], i * 4)
-      }
-      c.putImageData(px, 0, 0)
-      for (let i = 0; i < 580; i++) {
-        c.fillStyle = '#0000000a'
-        c.fillRect(Math.random() * w, 0, Math.random() * 4, 1024)
-      }
-      c.fillStyle = '#ffffffd9'
-      for (const x of [256, 512, 768]) c.fillRect(x - 5, 0, 10, 390)
-      for (const x of [22, 990]) {
-        c.fillStyle = '#ffca36'
-        c.fillRect(x, 0, 12, 1024)
-      }
-      for (let n = 0; n < 8; n++) {
-        c.fillStyle = n % 2 ? '#f2e7de' : '#d33823'
-        c.fillRect(0, n * 128, 13, 128)
-        c.fillRect(1011, n * 128, 13, 128)
-      }
-    }),
-  )
+function materialMap(name, color = false) {
+  const t = new T.TextureLoader().load(asset('./textures/' + name + '.webp'))
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.anisotropy = Math.min(12, renderer.capabilities.getMaxAnisotropy())
+  if (color) t.colorSpace = T.SRGBColorSpace
+  return t
+}
+function asphalt(night, quality) {
+  return new T.MeshStandardMaterial({
+    map: materialMap(
+      quality < 100 || renderer.capabilities.maxTextureSize < 4096 ? 'asphalt-hd' : 'asphalt',
+      true,
+    ),
+    normalMap: materialMap('normal'),
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: materialMap('roughness'),
+    roughness: night ? 0.52 : 0.96,
+    metalness: night ? 0.25 : 0.025,
+    envMapIntensity: night ? 0.46 : 0.75,
+  })
+}
+function berms(scene, i, side, a, b, mat) {
+  const pos = [],
+    uv = [],
+    idx = []
+  const rugged = [0, 3, 4, 5, 9, 10, 12, 14].includes(i)
+  const ridge = [8.5, 12, 19, 27, 41, 65, 102, 176, 300]
+  const n = ridge.length
+  for (let s = a; s <= b; s += 4) {
+    ridge.forEach((x, j) => {
+      const r = road(i, s),
+        h = height(i, s)
+      const fold = 0.52 + 0.3 * Math.sin(0.032 * s + side + x * 0.19) + 0.18 * Math.sin(0.081 * s + x * 0.41)
+      const lift = j < 3 ? -0.12 : Math.min(x - 19, 68) * fold * (rugged ? 0.43 : 0.09)
+      const k = pos.length / 3
+      pos.push(r + x * side, h + lift, -s)
+      uv.push(x / 21, s / 21)
+      if (s > a && j > 0) idx.push(k - n - 1, k - n, k - 1, k - n, k, k - 1)
+    })
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  mesh(scene, g, mat)
 }
 function ribbon(g, m, index, left, right, lift, lift2 = lift, start = -80, end = tracks[index][2] + 180) {
   const pos = [],
@@ -443,35 +657,21 @@ function ribbon(g, m, index, left, right, lift, lift2 = lift, start = -80, end =
   geo.computeVertexNormals()
   mesh(g, geo, m)
 }
-function forest(scene, i) {
+function forest(scene, i, quality) {
   const [, , len, sky, tint, kind] = tracks[i],
     night = sky === 2
   const seed = (n) => Math.abs(Math.sin(n * 51.478 + i) * 147.78) % 1
-  const field = tex(
-    surface(512, 512, (c, w, h) => {
-      c.fillStyle = '#bdbdb6'
-      c.fillRect(0, 0, w, h)
-      for (let j = 0; j < 40000; j++) {
-        c.fillStyle = j % 2 ? '#fff8ea45' : '#1d161749'
-        c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 6, 2)
-      }
-    }),
-  )
-  field.repeat.x = 4
+  const field = materialMap('ground', true)
   const m = phong(tint, { map: field, specular: 0x050505 }),
     stone = phong(0x838788),
     rail = phong(0xcad2d9),
     dark = phong(0x272e3a),
-    red = phong(0xd2391c),
+    red = phong([0xd23814, 0xffdb60, 0x7e39ea, 0x4298b1, 0x922914][i % 5]),
     light = basic(night ? 0x59eaff : 0xffe8a7)
   const bridge = kind === 'bridge',
     rise = bridge ? 80 : Math.round((len * 0.45) / 4) * 4,
     span = bridge ? 1300 : 320
-  const roadMat = phong(0xffffff, {
-    map: asphalt(night),
-    specular: night ? 0x8888aa : 0x353332,
-    shininess: 12,
-  })
+  const roadMat = asphalt(night, quality)
   ribbon(scene, roadMat, i, -8.5, 8.5, 0)
   const water = phong(sky === 2 ? 0x17304e : 0x377991)
   box(scene, water, 0, -23, -len / 2, 1700, 1, len + 1300)
@@ -485,13 +685,27 @@ function forest(scene, i) {
       [rise + span, len + 160],
     ]) {
       const coast = (kind === 'palm' || kind === 'bridge') && d === 1
-      ribbon(scene, m, i, d * 8.5, d * 65, -0.14, coast ? -26 : 1.2, a, b)
-      ribbon(scene, m, i, d * 65, d * 260, coast ? -26 : 1.2, coast ? -28 : -1, a, b)
+      if (coast) ribbon(scene, m, i, d * 8.5, d * 37, -0.14, -26, a, b)
+      else berms(scene, i, d, a, b, m)
     }
   }
   function at(s, dx, dy = 0) {
     return [road(i, s) + dx, height(i, s) + dy, -s]
   }
+  model('paddock')
+    .then((src) => {
+      if (scene.userData.disposed) return
+      for (const s of [-12, 12, len - 12, len + 12]) {
+        const tent = src.clone()
+        tent.traverse((o) => {
+          if (o.isMesh) o.geometry.userData.shared = true
+        })
+        tent.position.set(...at(s, -15, -0.06))
+        tent.rotation.y = PI / 2
+        scene.add(tent)
+      }
+    })
+    .catch((err) => console.warn('Paddock', err.message))
   const towers = new T.Group()
   const edge = rise + span
   for (let s = rise + 40; s < edge; s += 160) {
@@ -520,6 +734,11 @@ function forest(scene, i) {
       ),
     })
     mesh(towers, new T.PlaneGeometry(16.6, 2.1), mat, ...at(s, 0, 6))
+    box(towers, dark, ...at(s + 0.38, 0, 6), 16.8, 2.34, 0.65)
+    box(towers, light, ...at(s, 0, 4.86), 16.5, 0.08, 0.28)
+    for (let j = 0; j < 32; j++)
+      for (let k = 0; k < 2; k++)
+        box(towers, (j + k) % 2 ? rail : dark, ...at(s + k * 0.5, -7.75 + j * 0.5, 0.02), 0.5, 0.025, 0.5)
   }
   scene.add(batch(towers))
   // Instances share one mesh per material across the route.
@@ -556,12 +775,15 @@ function forest(scene, i) {
       if (s % 40 === 4 || s % 40 === 0) lamps.push([s, 8.82 * d, 0, 1, d === 1 ? PI : 0])
       if (s > rise && s < edge) continue
       if ((kind === 'palm' || bridge) && d > 0) continue
+      if (Math.abs(s) < 20 || Math.abs(s - len) < 20) continue
       const k = seed(s + d)
       if (kind === 'city') {
-        if (s % 16 === 4 || s % 16 === 0) buildings.push([s, (22 + 20 * k) * d, -3, 0.6 + seed(s) * 1.16])
+        if (s % 16 === 4 || s % 16 === 0) buildings.push([s, (23 + 25 * k) * d, -3, 0.47 + seed(s) * 1.08])
       } else {
         if (!['rock', 'lava'].includes(kind) && k > 0.19)
           trees.push([s, d * (10 + k * (kind === 'palm' ? 3 : 13)), 0, 0.67 + seed(s + 2 * d) * 0.8, k * 6])
+        if (['pine', 'jungle', 'tree', 'sakura'].includes(kind) && k > 0.29)
+          trees.push([s + 4, d * (22 + k * 9), 0, 0.75 + k * 0.8, seed(s) * 6])
         if (kind !== 'palm' && kind !== 'tree' && k > 0.54)
           rocks.push([s, d * (31 + k * 40), -5, k * (kind === 'rock' || kind === 'lava' ? 22 : 5)])
       }
@@ -571,10 +793,36 @@ function forest(scene, i) {
   box(post, red, 0, 0.26, 0.095, 0.15, 0.16, 0.035)
   repeat(post, posts)
   repeat(lamp, lamps)
+  for (const d of [1, -1]) {
+    const entries = [],
+      sign = new T.Group()
+    box(sign, dark, 0, 0, 0, 2.62, 1.46, 0.14)
+    for (const x of [-0.78, 0, 0.78])
+      for (const h of [-1, 1])
+        bar(sign, light, [x - 0.21 * d, 0.54 * h, 0.09], [x + 0.23 * d, 0, 0.09], 0.23, 0.19)
+    for (let s = 44; s < len; s += 24) {
+      const bend = road(i, s + 22) - 2 * road(i, s) + road(i, s - 22)
+      if (bend * d > 1.21) entries.push([s, -d * 9.35, 1.78, 1, d * 0.28])
+    }
+    repeat(sign, entries)
+  }
+  if (night || i === 7 || i === 13) {
+    const arch = new T.Group(),
+      frames = []
+    const accent = basic(i === 2 ? 0xff249e : 0xffc343)
+    for (const d of [-1, 1]) {
+      box(arch, dark, d * 9.1, 4.8, 0, 0.62, 10, 0.62)
+      bar(arch, accent, [d * 8.78, 0.55, 0.36], [d * 8.78, 9.3, 0.36], 0.18)
+    }
+    box(arch, dark, 0, 9.6, 0, 18.8, 0.7, 0.7)
+    box(arch, light, 0, 9.55, 0.38, 18.6, 0.13, 0.12)
+    for (let s = 90; s < len; s += 530) for (let j = 0; j < 10; j++) frames.push([s + j * 10, 0, 0, 1])
+    repeat(arch, frames)
+  }
   if (trees.length) {
     const tree = new T.Group(),
       type = kind === 'jungle' ? 'tree' : kind
-    const texture = new T.TextureLoader().load('./art/' + type + '.webp')
+    const texture = new T.TextureLoader().load(asset('./art/' + type + '.webp'))
     texture.colorSpace = T.SRGBColorSpace
     const leaf = new T.MeshBasicMaterial({
       map: texture,
@@ -627,9 +875,97 @@ function forest(scene, i) {
             }
         }),
       )
-    box(b, new T.MeshBasicMaterial({ map }), 0, 16, 0, 13, 32, 13)
+    box(b, new T.MeshBasicMaterial({ map, color: night ? 0xafa0b9 : 0xffffff }), 0, 16, 0, 13, 32, 13)
+    for (const x of [-6.4, 6.4]) box(b, night ? light : rail, x, 16, 6.54, 0.085, 32, 0.045)
+    for (let y = 4; y < 32; y += 8) box(b, dark, 0, y, 0, 13.3, 0.25, 13.3)
     box(b, light, 0, 32, 0, 13.3, 0.5, 13.3)
     repeat(b, buildings)
+  }
+}
+// Render in linear space. Edge-weighted, radial multi-tap blur leaves the HUD and centre sharp.
+function motion() {
+  const target = new T.WebGLRenderTarget(1, 1, {
+    type: renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType,
+    samples: Math.min(4, renderer.capabilities.maxSamples),
+  })
+  const post = new T.Scene(),
+    lens = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const amount = { value: 0 }
+  const material = new T.ShaderMaterial({
+    uniforms: { frame: { value: target.texture }, amount },
+    vertexShader: 'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `
+  varying vec2 st;uniform sampler2D frame;uniform float amount;
+  void main(){
+   vec2 delta=st-vec2(.5,.54);
+   float edge=smoothstep(.245,.72,length(delta));
+   vec2 dir=delta*amount*edge;
+   vec3 sum=vec3(0.);
+   for(int j=0;j<7;j++)sum+=texture2D(frame,st-dir*float(j)/6.).rgb;
+   gl_FragColor=vec4(sum*(1.-edge*.16)/7.,1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`,
+  })
+  mesh(post, new T.PlaneGeometry(2, 2), material)
+  return {
+    draw(scene, camera, v) {
+      if (v < 20) {
+        renderer.render(scene, camera)
+        return
+      }
+      amount.value = clamp((v - 20) * 0.00062, 0, 0.065)
+      target.setSize(renderer.domElement.width, renderer.domElement.height)
+      renderer.setRenderTarget(target)
+      renderer.render(scene, camera)
+      renderer.setRenderTarget(null)
+      renderer.render(post, lens)
+    },
+    close() {
+      dispose(post)
+      target.dispose()
+    },
+  }
+}
+function driftSmoke(scene) {
+  const haze = tex(
+    surface(64, 64, (c) => {
+      const cloud = c.createRadialGradient(32, 32, 0, 32, 32, 32)
+      cloud.addColorStop(0, '#edf1ffbd')
+      cloud.addColorStop(1, '#8490aa00')
+      c.fillStyle = cloud
+      c.fillRect(0, 0, 64, 64)
+    }),
+  )
+  const dust = Array.from({ length: 24 }, () => {
+    const o = new T.Sprite(new T.SpriteMaterial({ map: haze, transparent: true, depthWrite: false }))
+    o.visible = false
+    scene.add(o)
+    return o
+  })
+  let last = 0,
+    index = 0
+  return (car, p, clock) => {
+    if (Math.abs(p.slip) > 0.09 && clock - last > 27) {
+      last = clock
+      for (const side of [-1, 1]) {
+        const o = dust[index++ % dust.length]
+        o.position
+          .set(0.92 * side, 0.25, 1.6)
+          .applyQuaternion(car.quaternion)
+          .add(car.position)
+        o.userData.born = clock
+        o.visible = true
+      }
+    }
+    for (const o of dust)
+      if (o.visible) {
+        const age = (clock - o.userData.born) / 660
+        o.visible = age < 1
+        o.material.opacity = (1 - age) * 0.6
+        o.scale.setScalar(1 + age * 3)
+        o.position.y += 0.013
+      }
   }
 }
 export function world(parent, r, player, settings) {
@@ -639,19 +975,37 @@ export function world(parent, r, player, settings) {
   const i = r.opt.track,
     sky = tracks[i][3],
     night = sky === 2
-  const bg = new T.TextureLoader().load('./art/sky' + sky + '.webp')
+  const bg = new T.TextureLoader().load(asset('./art/env' + i + '.webp'))
   bg.colorSpace = T.SRGBColorSpace
   bg.wrapS = T.MirroredRepeatWrapping
   bg.wrapT = T.MirroredRepeatWrapping
   scene.background = bg
-  scene.fog = new T.FogExp2([0xffce92, 0xbadbf0, 0x544276, 0xc5d3e4][sky], night ? 0.0038 : 0.0046)
-  forest(scene, i)
+  scene.fog = new T.FogExp2([0xffce92, 0xbadbf0, 0x544276, 0xc5d3e4][sky], night ? 0.0041 : 0.005)
+  if (night) {
+    for (const l of scene.children)
+      if (l.isLight) {
+        l.intensity *= 0.57
+        l.color.set(0xb6caff)
+      }
+    scene.environmentIntensity = 0.77
+  }
+  forest(scene, i, settings.res)
+  const smoke = driftSmoke(scene)
+  const pass = settings.blur && settings.res >= 75 ? motion() : null
+  const lamps = new T.Group()
+  for (const d of [-1, 1]) {
+    const beam = new T.SpotLight(0xe8f5ff, night ? 920 : 50, 58, 0.33, 0.6, 1.38)
+    beam.position.set(0.73 * d, 0.72, -1.85)
+    beam.target.position.set(1.9 * d, -0.56, -20)
+    lamps.add(beam, beam.target)
+  }
+  scene.add(lamps)
   let vehicles = new Map()
   for (const p of r.list) {
-    let car = makeCar(p, env, p === player)
+    let car = vehicle(p, env, p === player)
     if (p === player) {
       const brake = basic(0xe71021)
-      box(car, brake, 0, 0.77, 2.215, 0.39, 0.026, 0.046)
+      if (p.id === 5) box(car, brake, 0, 0.77, 2.215, 0.39, 0.026, 0.046)
       car.userData.brake = brake
     }
     if (p !== player && !p.traffic) {
@@ -673,6 +1027,7 @@ export function world(parent, r, player, settings) {
       name.scale.set(2.8, 0.525, 1)
       name.position.y = 2.14
       car.add(name)
+      car.userData.tag = name
     }
     vehicles.set(p, car)
     scene.add(car)
@@ -720,7 +1075,7 @@ export function world(parent, r, player, settings) {
     slowFrames = 0
   function update() {
     resize(scale)
-    bg.repeat.set(Math.min(1, camera.aspect * 0.14), 1)
+    bg.repeat.set(Math.min(1, camera.aspect * 0.31), 0.98)
   }
   update()
   window.addEventListener('resize', update)
@@ -728,28 +1083,39 @@ export function world(parent, r, player, settings) {
     vehicles.get(player).userData.brake.color.set(braking ? 0xffdfd9 : 0xb80012)
     if (lastDraw && clock - lastDraw > Math.max(65, 1500 / settings.fps)) slowFrames++
     else slowFrames = Math.max(0, slowFrames - 1)
-    if (slowFrames >= 12 && scale > 0.5) {
+    if (slowFrames >= 8 && scale > 0.5) {
       scale = Math.max(0.5, scale - 0.2)
       update()
       slowFrames = 0
     }
+    const delta = lastDraw ? Math.min(0.12, (clock - lastDraw) / 1000) : 0
     lastDraw = clock
     const p = player,
       s = p.s
     const slope = (road(i, s + 3) - road(i, s - 3)) / 6
     for (const [v, car] of vehicles) {
-      car.visible = v.s - s < 330 && v.s - s > -38 && !v.left && (v !== p || ![2, 3].includes(pov))
-      if (!car.visible) continue
+      const ahead = (v.s - s) * (pov === 4 ? -1 : 1)
+      // Keep cars behind the chase camera from obscuring the player's car.
+      car.visible = ahead < 330 && ahead > -2.8 && !v.left && (v !== p || ![2, 3].includes(pov))
+      if (car.userData.tag) car.userData.tag.visible = ahead > 1 && ahead < 72
+      if (!car.visible && v !== player) continue
+      if (car.userData.wheels)
+        for (const wheel of car.userData.wheels) wheel.rotation.x -= (v.v * delta) / 0.38
+      if (car.userData.tail && v === p) car.userData.tail.color.set(v.light).multiplyScalar(braking ? 7 : 1.8)
       car.position.set(road(i, v.s) + v.x, height(i, v.s) + 0.025, -v.s)
       car.rotation.set(
         Math.atan((height(i, v.s + 2) - height(i, v.s - 2)) / 4),
-        -Math.atan((road(i, v.s + 2) - road(i, v.s - 2)) / 4 + v.vx * 0.012),
+        -Math.atan((road(i, v.s + 2) - road(i, v.s - 2)) / 4 + v.vx * 0.012) - (v.slip || 0),
         -v.vx * 0.003,
         'YXZ',
       )
     }
+    const lead = vehicles.get(p)
+    lamps.position.copy(lead.position)
+    lamps.quaternion.copy(lead.quaternion)
+    smoke(lead, p, clock)
     const [back, up, look] = [
-      [6.7, 3.12, 13],
+      [6.1, 2.47, 11],
       [10.5, 5, 17],
       [0.2, 1.15, 35],
       [-1.55, 0.93, 32],
@@ -758,20 +1124,29 @@ export function world(parent, r, player, settings) {
     const side = road(i, s) + p.x,
       y = height(i, s),
       bounce = p.hit > 0.15 ? Math.sin(clock * 0.11) * 0.05 : 0
-    camera.position.set(side - back * slope, y + up + (height(i, s - back) - y) + bounce, -s + back)
+    camera.position.set(
+      side - back * slope - p.slip * 1.53,
+      y + up + (height(i, s - back) - y) + bounce,
+      -s + back,
+    )
     camera.lookAt(side + look * slope, height(i, s + look) + 0.52, -s - look)
-    camera.fov = (pov === 2 ? 78 : 57) + p.v * 0.105 + (camera.aspect < 1 ? 18 : 0)
+    camera.fov = (pov === 2 ? 78 : 56) + p.v * 0.133 + Math.abs(p.slip) * 6 + (camera.aspect < 1 ? 18 : 0)
     camera.updateProjectionMatrix()
     dash.visible = pov === 2
     wheel.rotation.z = spokes.rotation.z = -p.vx * 0.13
-    bg.offset.set(0.42 - slope * 0.27, -0.31 - ((height(i, s + look) - height(i, s)) / look) * 0.62)
-    renderer.render(scene, camera)
+    bg.offset.set(
+      (1 - bg.repeat.x) * 0.5 + slope * 0.34,
+      -0.235 - ((height(i, s + look) - height(i, s)) / look) * 0.62,
+    )
+    if (pass && scale >= 0.75) pass.draw(scene, camera, p.v)
+    else renderer.render(scene, camera)
   }
   return {
     draw,
     close: () => {
       window.removeEventListener('resize', update)
       close()
+      pass?.close()
       bg.dispose()
     },
   }

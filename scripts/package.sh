@@ -6,7 +6,7 @@ test -f release/ApexRush.apk
 folder=$(mktemp -d)
 mkdir -p "$folder"/{build,release,node_modules,src}
 cp -r build/www "$folder/build/"
-cp -r node_modules/ws "$folder/node_modules/"
+cp -r node_modules/ws node_modules/cannon-es "$folder/node_modules/"
 # Include both glibc and Alpine builds for x86-64 Pterodactyl hosts.
 mkdir -p "$folder/node_modules/@ngrok"
 cp -r node_modules/@ngrok/ngrok "$folder/node_modules/@ngrok/"
@@ -26,7 +26,7 @@ cp server.js online.json "$folder/"
 cp src/{game,rooms,online,tunnel}.js "$folder/src/"
 cp release/ApexRush.apk "$folder/release/"
 cp README.md .env.example "$folder/"
-node --input-type=module -e "import {readFileSync} from 'node:fs';const {name,version,engines,type,dependencies:d}=JSON.parse(readFileSync('package.json'));console.log(JSON.stringify({name,version,type,engines,private:true,scripts:{start:'node server.js',ngrok:'node server.js --ngrok'},dependencies:{ws:d.ws,'@ngrok/ngrok':d['@ngrok/ngrok']}},null,2))" > "$folder/package.json"
+node --input-type=module -e "import {readFileSync} from 'node:fs';const {name,version,engines,type,dependencies:d}=JSON.parse(readFileSync('package.json'));console.log(JSON.stringify({name,version,type,engines,private:true,scripts:{start:'node server.js',ngrok:'node server.js --ngrok'},dependencies:{'cannon-es':d['cannon-es'],ws:d.ws,'@ngrok/ngrok':d['@ngrok/ngrok']}},null,2))" > "$folder/package.json"
 dest="$PWD/release/ApexRush-server.zip"
 (cd "$folder" && zip -q -r game.zip server.js online.json package.json src node_modules build release README.md .env.example)
 mv "$folder/game.zip" "$dest"

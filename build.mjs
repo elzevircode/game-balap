@@ -1,9 +1,16 @@
 import { build } from 'esbuild'
-import { mkdir, cp, writeFile, readdir, readFile } from 'node:fs/promises'
+import { mkdir, cp, writeFile, readdir, readFile, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 const root = 'build/www'
+await rm(root, { recursive: true, force: true })
 await mkdir(root, { recursive: true })
+await cp('out/_next', root + '/_next', { recursive: true })
+await cp('out/index.html', root + '/index.html')
 await cp('public', root, { recursive: true })
+const shell = (await readFile('out/index.html', 'utf8'))
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
+  .replace(/<link [^>]*_next[^>]*>/g, '')
+await writeFile('build/offline.html', shell.replace('</body>', '<script src="./app.js"></script></body>'))
 await build({
   entryPoints: ['src/app.js'],
   bundle: true,
@@ -23,5 +30,5 @@ await writeFile(
   `const cache='apex-${hash.digest('hex').slice(0, 12)}';
 self.oninstall=e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(${JSON.stringify(paths)})).then(()=>self.skipWaiting()));
 self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('apex-')&&k!==cache).map(k=>caches.delete(k)))).then(()=>clients.claim()));
-self.onfetch=e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===location.origin)e.respondWith(caches.open(cache).then(c=>c.match(e.request.mode==='navigate'?'./index.html':e.request,{ignoreSearch:true})).then(v=>v||fetch(e.request)))}`,
+self.onfetch=e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===location.origin)e.respondWith(caches.open(cache).then(c=>c.match(e.request.mode==='navigate' && new URL(e.request.url).pathname.endsWith('/')?'./index.html':e.request,{ignoreSearch:true})).then(v=>v||fetch(e.request)))}`,
 )

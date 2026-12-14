@@ -1,3 +1,42 @@
+import { Body, Box, Vec3 } from 'cannon-es'
+// Constrain the rigid bodies to the local road plane. Keep solver state out of network snapshots.
+const bodies = new WeakMap()
+const hull = new Box(new Vec3(1, 0.6, 2.225))
+function bodyFor(p) {
+  if (!bodies.has(p))
+    bodies.set(
+      p,
+      new Body({
+        mass: p.traffic ? 0 : p.id === 5 ? 1520 : 1380,
+        shape: hull,
+        fixedRotation: true,
+        linearDamping: 0,
+      }),
+    )
+  const body = bodies.get(p)
+  body.force.setZero()
+  body.position.set(p.x, 0, p.s)
+  body.velocity.set(p.vx, 0, p.v)
+  return body
+}
+function impact(a, b, side) {
+  const left = bodyFor(a),
+    right = bodyFor(b)
+  const normal = side ? new Vec3(a.x > b.x ? 1 : -1, 0, 0) : new Vec3(0, 0, -1)
+  const closing = left.velocity.vsub(right.velocity).dot(normal)
+  const speed = Math.max(0, -closing * 1.12 + (side ? 4 : 0))
+  const j = normal.scale(speed / (left.invMass + right.invMass))
+  left.applyImpulse(j)
+  right.applyImpulse(j.negate())
+  for (const [p, body] of [
+    [a, left],
+    [b, right],
+  ])
+    if (!p.traffic) {
+      p.vx = clamp(body.velocity.x, -13, 13)
+      p.v = Math.max(0, body.velocity.z)
+    }
+}
 // World coordinates are metres. s is distance along the road, x is lane offset.
 export const cars = [
   ['McLaren P1 GTR', 350, 12.3, 0],
@@ -48,8 +87,14 @@ export const tracks = [
 ]
 export const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
 export function road(i, s) {
-  const f = 1 + (i % 5) * 0.04
-  return tracks[i][7] * (Math.sin((s / 139) * f) * 31 + Math.sin(s / 69 + i) * 9 + Math.cos(s / 310 + i) * 44)
+  const f = [1, 0.81, 1.12, 0.94, 0.86, 1.18, 0.7, 0.85, 1.21, 1, 0.97, 1.1, 0.94, 1.13, 1.04][i]
+  return (
+    tracks[i][7] *
+    (Math.sin((s / 139) * f) * 31 +
+      Math.sin(s / 69 + i) * 9 +
+      Math.cos(s / (230 + 7 * i) + i) * 44 +
+      Math.sin(s / (41 + i) + i * 2) * 3)
+  )
 }
 export function height(i, s) {
   return tracks[i][6] * (Math.sin(s / 108 + i) + 0.42 * Math.cos(s / 61))
@@ -76,6 +121,8 @@ export function initRace(opt, people) {
     x: ((i % 3) - 1) * 4,
     v: 0,
     vx: 0,
+    slip: 0,
+    driftMeters: 0,
     top: 0,
     hit: 0,
     finish: 0,
@@ -137,8 +184,25 @@ export function drive(p, input, opt, dt) {
     vmax,
   )
   const grip = Math.min(1, p.v * 0.21)
-  p.vx += (steer * (6 + Math.min(6, p.v * 0.09)) * grip - p.vx - k * p.v * p.v * 0.36) * Math.min(1, dt * 7)
-  p.x += p.vx * dt
+  const sliding = input.drift && p.v > 11 && !p.ai
+  const yaw = sliding ? steer * clamp(p.v / 45, 0.34, 1) * 0.62 : 0
+  p.slip += (yaw - p.slip) * (1 - Math.exp(-dt * (sliding ? 6 : 4.4)))
+  if (Math.abs(p.slip) > 0.12) p.driftMeters += p.v * dt
+  const lateral = steer * (6 + Math.min(6, p.v * 0.09)) * grip - k * p.v * p.v * 0.36
+  const body = bodyFor(p)
+  // Rear tyres lose lateral grip under handbrake, retaining momentum during countersteer.
+  body.applyForce(
+    new Vec3(
+      (lateral - p.vx) * (sliding ? 2.5 : 7) * body.mass,
+      0,
+      sliding ? -body.mass * (4 + Math.abs(p.slip) * 8) : 0,
+    ),
+  )
+  body.integrate(dt, false, false)
+  p.vx = body.velocity.x
+  p.v = Math.max(0, body.velocity.z)
+  p.x = body.position.x
+  p.s = body.position.z
   if (Math.abs(p.x) > 7.35) {
     if (p.v > 15 && p.hit <= 0) {
       p.v *= 0.74
@@ -147,7 +211,6 @@ export function drive(p, input, opt, dt) {
     p.x = Math.sign(p.x) * 7.3
     p.vx *= -0.5
   }
-  p.s += dt * p.v
   p.top = Math.max(p.top, p.v)
 }
 export function tick(r, controls, dt) {
@@ -186,20 +249,21 @@ export function tick(r, controls, dt) {
       if (a.traffic && b.v < a.v) continue
       if (b.s - a.s > 2.8) {
         if (a.v > b.v) {
-          const diff = a.v - b.v
-          if (!a.traffic) a.v = Math.max(0, a.v - diff * 0.92 - 2)
-          if (!b.traffic) b.v += diff * 0.22
+          const approach = a.v - b.v
+          impact(a, b, false)
+          // Crumple loss limits the speed transferred by a rear-end shunt.
+          if (!a.traffic) a.v = Math.max(0, Math.min(a.v, b.v, a.v - approach * 0.28))
+          if (!b.traffic) b.v = Math.max(0, b.v - approach * 0.29)
         }
         if (!a.traffic) a.s = b.s - 4.46
         else b.s = a.s + 4.46
       } else {
+        impact(a, b, true)
         const dir = a.x > b.x ? 1 : -1
         if (!a.traffic) {
-          a.vx = dir * 5
           a.x = clamp(a.x + dir * 0.15, -7.35, 7.35)
         }
         if (!b.traffic) {
-          b.vx = -dir * 5
           b.x = clamp(b.x - dir * 0.15, -7.35, 7.35)
         }
       }

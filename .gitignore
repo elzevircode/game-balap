@@ -7,3 +7,6 @@ build/
 
 .env.*
 !.env.example
+.next/
+out/
+tools/godot/.godot/

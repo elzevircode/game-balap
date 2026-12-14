@@ -11,7 +11,7 @@ const deadline = setTimeout(() => {
   process.exit(1)
 }, 18000)
 function join(i) {
-  const socket = new WebSocket('ws://127.0.0.1:3000/race')
+  const socket = new WebSocket('ws://127.0.0.1:' + (process.env.PORT || 3000) + '/race')
   sockets.push(socket)
   function send(type, data) {
     socket.send(JSON.stringify({ type, ...data }))
@@ -37,11 +37,11 @@ function join(i) {
     if (m.type === 'start') {
       started++
       assert.equal(m.game.list.length, 10)
-      send('input', { gas: 1 })
+      send('input', { gas: 1, drift: 1, steer: 0.3 })
       const id = setInterval(() => {
         if (socket.readyState === 1) {
           send('ping', { at: performance.now() })
-          send('input', { gas: 1 })
+          send('input', { gas: 1, drift: 1, steer: 0.3 })
         } else clearInterval(id)
       }, 100)
     }
@@ -50,6 +50,8 @@ function join(i) {
       frames++
       if (m.t > 1.5 && i === 0) {
         assert.equal(started, 10)
+        assert.equal(m.slides.length, 10)
+        assert.ok(m.slides[0] > 0)
         assert.ok(m.rows[0][0] > 0)
         times.sort((a, b) => a - b)
         console.log(

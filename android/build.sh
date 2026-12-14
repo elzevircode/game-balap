@@ -4,7 +4,8 @@ cd "$(dirname "$0")/.."
 npm run build
 mkdir -p build/{sdk,classes,res/drawable-nodpi,assets/www,dex} release
 cp public/icon.png build/res/drawable-nodpi/apex.png
-cp -r build/www/. build/assets/www/
+node --input-type=module -e "import {rm,cp} from 'node:fs/promises';await rm('build/assets/www',{recursive:true,force:true});await cp('build/www','build/assets/www',{recursive:true,filter:file=>!file.endsWith('/_next')})"
+cp build/offline.html build/assets/www/index.html
 cd build/sdk
 fetch(){
   local url=$1 dest=${1##*/}
